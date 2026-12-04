@@ -1,0 +1,235 @@
+import { useEffect, useRef, useState } from "react";
+import { apiRequest } from "./api";
+import JellyRadio from "./JellyRadio";
+import GlideSelect from "./GlideSelect";
+import FadeContent from "./FadeContent";
+import { getReservationDraft } from "./reservationDraft";
+
+const partySizes = [1, 2, 3, 4, 5, 6].map((size) => ({ value: size, label: `${size}명` }));
+
+function tomorrowDate() {
+  const date = new Date();
+  date.setDate(date.getDate() + 1);
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+}
+
+export default function ReservationDialog({ selectedStore, page = false, open = page, setOpen, triggerRef, navigate, returnTo }) {
+  const selectedStoreId = selectedStore.id;
+  const draft = getReservationDraft();
+  const matchingDraft = String(draft?.storeId) === selectedStoreId ? draft : null;
+  const [selectedTime, setSelectedTime] = useState(matchingDraft?.partySize ? matchingDraft.time || "" : "");
+  const [selectedPartySize, setSelectedPartySize] = useState(matchingDraft?.partySize || null);
+  const [selectedDate, setSelectedDate] = useState(matchingDraft?.date >= tomorrowDate() ? matchingDraft.date : tomorrowDate);
+  const [requestNote, setRequestNote] = useState(matchingDraft?.requestNote || "");
+  const [availableTimes, setAvailableTimes] = useState([]);
+  const [timesLoading, setTimesLoading] = useState(false);
+  const [timesError, setTimesError] = useState("");
+  const [timesReloadKey, setTimesReloadKey] = useState(0);
+  const dialogRef = useRef(null);
+  useEffect(() => {
+    if (!open || !selectedStoreId || !selectedDate || !selectedPartySize) {
+      setAvailableTimes([]);
+      setTimesError("");
+      return;
+    }
+    const controller = new AbortController();
+    setTimesLoading(true);
+    setTimesError("");
+    apiRequest(`/api/stores/${encodeURIComponent(selectedStoreId)}/available-times?date=${encodeURIComponent(selectedDate)}&partySize=${selectedPartySize}`, { signal: controller.signal })
+      .then((times) => {
+        if (controller.signal.aborted) return;
+        setAvailableTimes(times);
+        setSelectedTime((current) => times.includes(current) ? current : "");
+      })
+      .catch((requestError) => {
+        if (requestError.name !== "AbortError") {
+          setAvailableTimes([]);
+          setSelectedTime("");
+          setTimesError(requestError instanceof TypeError ? "서버에 연결할 수 없습니다." : requestError.message);
+        }
+      })
+      .finally(() => { if (!controller.signal.aborted) setTimesLoading(false); });
+    return () => controller.abort();
+  }, [open, selectedStoreId, selectedDate, selectedPartySize, timesReloadKey]);
+
+  useEffect(() => {
+    if (!open || page) return;
+    const previousOverflow = document.body.style.overflow;
+    const previousFocus = document.activeElement;
+    document.body.style.overflow = "hidden";
+    dialogRef.current?.focus();
+    const handleKeyDown = (event) => {
+      if (event.key === "Escape" && !event.defaultPrevented) {
+        setOpen(false);
+      }
+      if (event.key === "Tab") {
+        const focusable = dialogRef.current?.querySelectorAll(
+          'button:not([disabled]):not([tabindex="-1"]), input:not([disabled]), textarea:not([disabled]), select:not([disabled])'
+        );
+        if (!focusable?.length) return;
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        if (document.activeElement === dialogRef.current) {
+          event.preventDefault();
+          (event.shiftKey ? last : first).focus();
+        } else if (event.shiftKey && document.activeElement === first) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault();
+          first.focus();
+        }
+      }
+    };
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      document.removeEventListener("keydown", handleKeyDown);
+      (triggerRef.current || previousFocus)?.focus?.();
+    };
+  }, [open, page, setOpen, triggerRef]);
+
+  const handleSelectPartySize = (size) => {
+    if (size !== selectedPartySize) setSelectedTime("");
+    setSelectedPartySize(size);
+  };
+
+  const handleReservationPreview = () => {
+    if (!selectedStore || !selectedPartySize || !selectedDate || timesLoading || timesError || !availableTimes.includes(selectedTime)) return;
+    window.sessionStorage.setItem(
+      "matgourmand-reservation-draft",
+      JSON.stringify({
+        storeId: selectedStore.id,
+        returnTo,
+        storeName: selectedStore.name,
+        region: selectedStore.region,
+        theme: selectedStore.theme,
+        date: selectedDate,
+        time: selectedTime,
+        partySize: selectedPartySize,
+        requestNote: requestNote.trim()
+      })
+    );
+    navigate("/reservations/preview");
+  };
+
+  if (!open) return null;
+
+  const fields = (
+    <div className="grid gap-5 lg:grid-cols-[0.85fr_1.15fr]">
+        <section className="order-2 rounded-[2rem] border border-stone-100 bg-white p-5 shadow-[0_14px_40px_rgba(15,23,42,0.05)] lg:order-1">
+          <p className="text-sm font-semibold text-stone-900">선택한 가게</p>
+          <div className={`mt-4 h-44 rounded-[1.4rem] ${selectedStore.thumbnail}`} />
+          <h2 className="mt-4 text-2xl font-semibold text-stone-900">
+            {selectedStore.name}
+          </h2>
+          <p className="mt-2 text-sm leading-6 text-stone-600">
+            {selectedStore.summary}
+          </p>
+          <div className="mt-4 flex flex-wrap gap-2">
+            {selectedStore.region && <span className="rounded-full bg-[#fbf6f0] px-3 py-1 text-xs font-medium text-stone-600">{selectedStore.region}</span>}
+            {selectedStore.theme && <span className="rounded-full bg-[#fbf6f0] px-3 py-1 text-xs font-medium text-stone-600">{selectedStore.theme}</span>}
+            <span className="rounded-full bg-[#fbf6f0] px-3 py-1 text-xs font-medium text-stone-600">{selectedStore.address}</span>
+          </div>
+        </section>
+
+        <section className="order-1 rounded-[2rem] border border-stone-100 bg-white p-5 shadow-[0_14px_40px_rgba(15,23,42,0.05)] lg:order-2">
+          <p className="text-lg font-semibold text-stone-900">예약 내용 선택</p>
+          <p className="mt-1 text-sm text-stone-500">
+            날짜와 인원수를 고른 뒤 시간대를 선택해 보세요.
+          </p>
+
+          <div className="mt-5">
+            <label htmlFor="reservation-date" className="text-sm font-medium text-stone-700">예약 날짜</label>
+            <input id="reservation-date" type="date" min={tomorrowDate()} value={selectedDate} onChange={(event) => { setSelectedDate(event.target.value); setSelectedTime(""); }} className="mt-3 block w-full rounded-2xl border border-stone-200 bg-white px-4 py-3 text-sm text-stone-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#bf4f4f]" />
+          </div>
+
+          <div className="mt-5">
+            <p className="text-sm font-medium text-stone-700">인원수</p>
+            <JellyRadio
+              items={partySizes}
+              value={selectedPartySize}
+              onChange={handleSelectPartySize}
+              ariaLabel="인원수"
+              size="lg"
+              gap={12}
+              swell={0.1}
+              barge={3}
+              radius={16}
+              chipColor="#fbf0e6"
+              activeColor="#a94444"
+              textColor="#57534e"
+              activeTextColor="#fff"
+              className="reservation-party-picker mt-2"
+            />
+          </div>
+
+          <div className="mt-5">
+            <p className="text-sm font-medium text-stone-700">예약 시간대</p>
+            <GlideSelect
+              options={availableTimes}
+              value={selectedTime}
+              onChange={setSelectedTime}
+              ariaLabel="예약 시간대"
+              placeholder={!selectedPartySize ? "먼저 인원수를 선택하세요" : timesLoading ? "시간대를 확인하는 중입니다" : timesError ? "시간대를 불러오지 못했어요" : availableTimes.length ? "시간대를 선택하세요" : "선택 가능한 시간대가 없습니다"}
+              disabled={!selectedPartySize || timesLoading || Boolean(timesError) || availableTimes.length === 0}
+              size="lg"
+              radius={16}
+              accentColor="#a94444"
+              surfaceColor="#fff"
+              highlightColor="#f4e5d5"
+              textColor="#292524"
+              className="reservation-time-picker mt-3"
+            />
+            {timesError && <div role="alert" className="mt-2 flex items-center gap-3 text-xs text-[#a94444]"><span>{timesError}</span><button type="button" onClick={() => setTimesReloadKey((key) => key + 1)} className="font-semibold underline">다시 시도</button></div>}
+            {selectedPartySize && !timesLoading && !timesError && <p className="mt-2 text-xs text-stone-500">영업시간과 잔여석을 기준으로 표시합니다. 예약 접수 시 다시 확인합니다.</p>}
+          </div>
+
+          <div className="mt-5">
+            <label htmlFor="reservation-note" className="text-sm font-medium text-stone-700">요청 사항 <span className="font-normal text-stone-400">(선택)</span></label>
+            <textarea id="reservation-note" maxLength={500} rows={3} value={requestNote} onChange={(event) => setRequestNote(event.target.value)} placeholder="예: 조용한 자리 부탁드립니다" className="mt-3 block w-full resize-none rounded-2xl border border-stone-200 bg-white px-4 py-3 text-sm text-stone-900 placeholder:text-stone-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#bf4f4f]" />
+          </div>
+
+          <FadeContent trigger={page ? "scroll" : "mount"} duration={0.35} once className="mt-6 rounded-[1.4rem] bg-[#fbf6f0] p-4">
+            <p className="text-sm text-stone-500">예약 요약</p>
+            <p className="mt-2 font-semibold text-stone-900">{selectedStore.name}</p>
+            <p className="mt-1 text-sm text-stone-600">
+              {selectedStore.region} · {selectedDate || "날짜 미선택"} · {selectedPartySize ? `${selectedPartySize}명` : "인원 미선택"} · {selectedTime || "시간 미선택"}
+            </p>
+          </FadeContent>
+
+          <button type="button" onClick={handleReservationPreview} disabled={!selectedDate || !selectedPartySize || timesLoading || Boolean(timesError) || !availableTimes.includes(selectedTime)} className="mt-5 w-full rounded-full bg-[#dd6b6b] px-4 py-3 text-sm font-semibold text-white transition hover:bg-[#d15c5c] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#bf4f4f] disabled:cursor-not-allowed disabled:bg-stone-300 disabled:text-stone-600">
+            예약 내용 확인
+          </button>
+          <p className="mt-3 text-center text-xs leading-5 text-stone-500">다음 화면에서 내용을 확인한 뒤 예약을 접수할 수 있습니다.</p>
+        </section>
+    </div>
+  );
+
+  if (page) {
+    return (
+      <>
+        <h1 className="mb-5 mt-6 text-2xl font-semibold tracking-tight sm:text-4xl">{selectedStore.name} 예약하기</h1>
+        {fields}
+      </>
+    );
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6">
+      <button type="button" aria-label="예약 창 닫기" onClick={() => setOpen(false)} className="absolute inset-0 bg-stone-950/60" />
+      <section ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="reservation-dialog-title" tabIndex={-1} className="relative max-h-[calc(100dvh-1.5rem)] w-full max-w-5xl overflow-y-auto rounded-[2rem] bg-[#f7f1e8] p-4 shadow-[0_30px_100px_rgba(28,20,16,0.35)] outline-none sm:max-h-[calc(100dvh-3rem)] sm:p-6">
+        <div className="mb-5 flex items-start justify-between gap-4 px-1">
+          <div>
+            <p className="text-xs font-semibold tracking-[0.14em] text-[#a94444]">RESERVATION</p>
+            <h2 id="reservation-dialog-title" className="mt-1 text-2xl font-semibold text-stone-900">{selectedStore.name} 예약하기</h2>
+            <p className="mt-1 text-sm text-stone-600">날짜와 인원수를 고른 뒤 시간대를 선택해 보세요.</p>
+          </div>
+          <button type="button" onClick={() => setOpen(false)} aria-label="예약 창 닫기" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white text-xl text-stone-700 hover:bg-[#fff1ef] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#bf4f4f]">×</button>
+        </div>
+        {fields}
+      </section>
+    </div>
+
+  );
+}

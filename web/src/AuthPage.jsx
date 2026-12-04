@@ -1,9 +1,10 @@
 import { useState } from "react";
+import { apiRequest } from "./api";
 
 const inputClass =
   "mt-2 w-full rounded-2xl border border-stone-200 bg-white px-4 py-3 text-sm text-stone-900 outline-none transition placeholder:text-stone-400 focus:border-[#dd6b6b] focus:ring-2 focus:ring-[#dd6b6b]/20";
 
-export default function AuthPage({ mode, navigate, onAuthenticated, header }) {
+export default function AuthPage({ mode, navigate, reservationLogin, onAuthenticated, header }) {
   const isSignup = mode === "signup";
   const [form, setForm] = useState({
     email: "",
@@ -34,30 +35,39 @@ export default function AuthPage({ mode, navigate, onAuthenticated, header }) {
     const payload = isSignup
       ? {
           email: form.email.trim(),
-          password: form.password,
           name: form.name.trim(),
-          phone: form.phone.trim(),
           role: form.role
         }
-      : { email: form.email.trim(), password: form.password };
+      : { email: form.email.trim() };
 
     try {
-      const response = await fetch(isSignup ? "/api/auth/signup" : "/api/auth/login", {
+      const session = await apiRequest(isSignup ? "/api/auth/signup" : "/api/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload)
       });
-      const result = await response.json();
-      if (!response.ok || !result.success || !result.data?.accessToken) {
-        throw new Error(result.message || "요청을 처리하지 못했습니다. 다시 시도해 주세요.");
-      }
-      onAuthenticated(result.data);
+      onAuthenticated(session);
     } catch (requestError) {
       setError(
         requestError instanceof TypeError
           ? "서버에 연결할 수 없습니다. 잠시 후 다시 시도해 주세요."
           : requestError.message
       );
+    } finally {
+      setPending(false);
+    }
+  };
+
+  const signInAsDemo = async (email) => {
+    setPending(true);
+    setError("");
+    try {
+      onAuthenticated(await apiRequest("/api/auth/login", {
+        method: "POST",
+        body: JSON.stringify({ email })
+      }));
+    } catch (requestError) {
+      setError(requestError.message);
     } finally {
       setPending(false);
     }
@@ -90,13 +100,20 @@ export default function AuthPage({ mode, navigate, onAuthenticated, header }) {
 
           <section className="flex items-center justify-center p-6 sm:p-10 lg:p-14">
             <div className="w-full max-w-md">
+              {reservationLogin && <p role="status" className="mb-4 rounded-xl bg-[#fff1ef] px-4 py-3 text-sm font-medium text-[#a94444]">예약하려면 로그인이 필요해요.</p>}
               <p className="text-sm font-semibold text-[#a94444]">{isSignup ? "새로운 시작" : "다시 만나 반가워요"}</p>
               <h2 className="mt-2 text-3xl font-semibold tracking-tight sm:text-4xl">
                 {isSignup ? "회원가입" : "로그인"}
               </h2>
               <p className="mt-3 text-sm leading-6 text-stone-500">
-                {isSignup ? "몇 가지 정보만 입력하면 바로 시작할 수 있어요." : "계정에 로그인하고 마음에 드는 식당을 찾아보세요."}
+                {isSignup ? "브라우저에 데모 계정을 만들어요. 가상의 정보를 입력해 주세요." : "데모 로그인은 이메일로 계정을 찾고 비밀번호는 확인하지 않아요."}
               </p>
+              {!isSignup && (
+                <div className="mt-4 flex flex-wrap gap-2">
+                  <button type="button" disabled={pending} onClick={() => signInAsDemo("customer@example.com")} className="rounded-xl border border-stone-300 px-3 py-2 text-sm font-semibold text-stone-800">고객으로 체험</button>
+                  <button type="button" disabled={pending} onClick={() => signInAsDemo("owner@example.com")} className="rounded-xl border border-stone-300 px-3 py-2 text-sm font-semibold text-stone-800">점주로 체험</button>
+                </div>
+              )}
 
               <form onSubmit={submit} className="mt-8 space-y-4">
                 {isSignup && (

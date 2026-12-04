@@ -1,12 +1,15 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { apiRequest } from "./api";
 import { mapStore } from "./storeData";
 
-export default function StoreDetailPage({ storeId, navigate, header }) {
+const ReservationDialog = lazy(() => import("./ReservationDialog"));
+
+export default function StoreDetailPage({ storeId, reservationPage, requestReservation, navigate, header }) {
   const [store, setStore] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [reloadKey, setReloadKey] = useState(0);
+  const detailPath = `/stores/${encodeURIComponent(storeId)}`;
 
   useEffect(() => {
     const controller = new AbortController();
@@ -42,12 +45,37 @@ export default function StoreDetailPage({ storeId, navigate, header }) {
     );
   }
 
+  if (reservationPage) {
+    return (
+      <div className="min-h-screen bg-[#fffaf6] text-stone-900">
+        <div className="mx-auto max-w-7xl px-4 pb-14 pt-5 sm:px-6 lg:px-8">
+          {header}
+          <main className="mx-auto mt-5 max-w-5xl">
+            <button type="button" onClick={() => navigate("/")} className="inline-flex min-h-11 items-center rounded-xl border border-[#a94444] bg-white px-4 py-2 text-sm font-semibold text-[#a94444] hover:bg-[#fff1ef] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#bf4f4f]">
+              ← 식당 목록으로 돌아가기
+            </button>
+            {store.availableNow ? (
+              <Suspense fallback={<p role="status" className="mt-5 text-stone-600">예약 화면을 불러오는 중입니다…</p>}>
+                <ReservationDialog page selectedStore={store} navigate={navigate} returnTo={detailPath} />
+              </Suspense>
+            ) : (
+              <section className="mt-5 rounded-[2rem] border border-stone-100 bg-white p-6">
+                <h1 className="text-2xl font-semibold">{store.name} 예약하기</h1>
+                <p className="mt-3 text-stone-600">현재 예약을 받지 않는 식당입니다.</p>
+              </section>
+            )}
+          </main>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen bg-[#fffaf6] text-stone-900">
       <div className="mx-auto max-w-7xl px-4 pb-14 pt-5 sm:px-6 lg:px-8">
         {header}
         <main className="mt-5">
-          <button type="button" onClick={() => navigate(`/?store=${encodeURIComponent(store.id)}`)} className="rounded-lg py-2 text-sm font-semibold text-stone-600 hover:text-[#a94444] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#bf4f4f]">
+          <button type="button" onClick={() => navigate("/")} className="inline-flex min-h-11 items-center rounded-xl border border-[#a94444] bg-white px-4 py-2 text-sm font-semibold text-[#a94444] hover:bg-[#fff1ef] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#bf4f4f]">
             ← 식당 목록으로
           </button>
 
@@ -99,8 +127,8 @@ export default function StoreDetailPage({ storeId, navigate, header }) {
                 <p className="text-sm font-semibold text-[#a94444]">RESERVATION</p>
                 <h2 className="mt-2 text-xl font-semibold">예약 시간 확인</h2>
                 <p className="mt-2 text-sm leading-6 text-stone-500">날짜와 인원수를 선택하면 남은 시간대를 확인할 수 있습니다.</p>
-                <button type="button" onClick={() => navigate(`/?store=${encodeURIComponent(store.id)}`)} disabled={!store.availableNow} className="mt-7 w-full rounded-full bg-[#dd6b6b] px-5 py-3.5 text-sm font-semibold text-white transition hover:bg-[#c85858] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#bf4f4f] disabled:cursor-not-allowed disabled:bg-stone-300 disabled:text-stone-600">
-                  예약 시간 선택하기
+                <button type="button" onClick={() => requestReservation(`${detailPath}/reserve`)} disabled={!store.availableNow} className="mt-7 w-full rounded-full bg-[#dd6b6b] px-5 py-3.5 text-sm font-semibold text-white transition hover:bg-[#c85858] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#bf4f4f] disabled:cursor-not-allowed disabled:bg-stone-300 disabled:text-stone-600">
+                  예약하기
                 </button>
                 {!store.availableNow && <p className="mt-4 text-center text-xs leading-5 text-stone-500">이 식당은 현재 예약을 받지 않습니다.</p>}
               </section>
