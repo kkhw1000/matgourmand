@@ -82,6 +82,7 @@ export async function apiRequest(path, { method = "GET", headers, body, signal }
     if (!id) return stores;
     const store = findStore(id);
     if (!action) return store;
+    if (action === "business-hours") return [];
     if (action === "available-times") {
       return availableTimes(store, url.searchParams.get("date"), Number(url.searchParams.get("partySize")), reservations);
     }
