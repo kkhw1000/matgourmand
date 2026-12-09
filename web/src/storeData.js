@@ -14,6 +14,7 @@ export function mapStore(store, index = 0) {
     region: store.region || "",
     theme: store.theme || "",
     averagePrice: store.averagePrice,
+    description: store.description,
     summary: store.description || store.address,
     status: store.status,
     availableNow: store.status === "OPEN",
