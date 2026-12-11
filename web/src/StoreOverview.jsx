@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import FadeContent from "./FadeContent";
+import StoreNavigationButton from "./StoreNavigationButton";
 import { apiRequest } from "./api";
 
 const tabs = ["홈", "메뉴", "리뷰"];
@@ -68,9 +69,11 @@ export default function StoreOverview({ store, detailPath, requestReservation, n
       <div className="mx-auto max-w-7xl px-4 pt-5 sm:px-6 lg:px-8">
         {header}
         <main className="mx-auto max-w-[1120px] pb-32 lg:pb-14">
-          <button type="button" onClick={() => navigate("/")} className="my-3 min-h-11 rounded-lg text-sm font-semibold text-[#695951] hover:text-[#993f3b] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#993f3b]">
-            ← 식당 목록
-          </button>
+          <nav aria-label="식당 페이지 이동" className="my-3">
+            <StoreNavigationButton onClick={() => navigate("/")}>
+              ← 식당 목록
+            </StoreNavigationButton>
+          </nav>
 
           <div aria-hidden="true" className={`relative h-36 overflow-hidden rounded-[1.4rem] sm:h-52 lg:h-64 ${store.thumbnail}`}>
             <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_left,rgba(255,251,240,0.75),transparent_65%)]" />
