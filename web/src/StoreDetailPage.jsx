@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useState } from "react";
 import { apiRequest } from "./api";
 import { mapStore } from "./storeData";
 import StoreOverview from "./StoreOverview";
+import StoreNavigationButton from "./StoreNavigationButton";
 
 const ReservationDialog = lazy(() => import("./ReservationDialog"));
 
@@ -52,9 +53,14 @@ export default function StoreDetailPage({ storeId, reservationPage, requestReser
         <div className="mx-auto max-w-7xl px-4 pb-14 pt-5 sm:px-6 lg:px-8">
           {header}
           <main className="mx-auto mt-5 max-w-5xl">
-            <button type="button" onClick={() => navigate("/")} className="inline-flex min-h-11 items-center rounded-xl border border-[#a94444] bg-white px-4 py-2 text-sm font-semibold text-[#a94444] hover:bg-[#fff1ef] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#bf4f4f]">
-              ← 식당 목록으로 돌아가기
-            </button>
+            <nav aria-label="식당 페이지 이동" className="flex flex-wrap gap-2">
+              <StoreNavigationButton onClick={() => navigate("/")}>
+                ← 식당 목록
+              </StoreNavigationButton>
+              <StoreNavigationButton onClick={() => navigate(detailPath)}>
+                ← 식당 상세
+              </StoreNavigationButton>
+            </nav>
             {store.availableNow ? (
               <Suspense fallback={<p role="status" className="mt-5 text-stone-600">예약 화면을 불러오는 중입니다…</p>}>
                 <ReservationDialog page selectedStore={store} navigate={navigate} returnTo={detailPath} />

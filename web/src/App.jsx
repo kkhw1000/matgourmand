@@ -153,7 +153,8 @@ export default function App() {
   const reservationPage = pathname.startsWith("/stores/") &&
     (pathname.endsWith("/reserve") || searchParams.get("reserve") === "1");
   const requestedStoreId = pathname === "/" ? searchParams.get("store") : null;
-  const loginRequired = !session && (reservationPage || pathname === "/reservations/preview" || Boolean(requestedStoreId));
+  const reservationDraftPage = ["/reservations/preview", "/reservations/payment", "/reservations/payment/demo-complete"].includes(pathname);
+  const loginRequired = !session && (reservationPage || reservationDraftPage || Boolean(requestedStoreId));
 
   useEffect(() => {
     if (!loginRequired) return;

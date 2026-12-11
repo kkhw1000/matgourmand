@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { apiRequest, authHeaders } from "./api";
+import ReservationDeposit, { formatEstimatedDeposit } from "./ReservationDeposit";
 
 const statusLabels = {
   PENDING: "예약 신청 접수",
@@ -25,22 +26,29 @@ function formatDateTime(value) {
 
 export default function ReservationPage({ reservationId, isComplete = false, draft, session, navigate, header }) {
   const isPreview = reservationId === "preview";
+  const isPayment = reservationId === "payment";
+  const isDemoComplete = reservationId === "payment/demo-complete";
+  const hasDemoCompletion = isDemoComplete && Boolean(draft && session?.accessToken);
+  const isDraftPage = isPreview || isPayment || isDemoComplete;
   const detailReturnPath = draft?.returnTo?.startsWith("/stores/") ? draft.returnTo : null;
   const [reservation, setReservation] = useState(null);
-  const [loading, setLoading] = useState(!isPreview && Boolean(session?.accessToken));
+  const [loading, setLoading] = useState(!isDraftPage && Boolean(session?.accessToken));
   const [error, setError] = useState("");
-  const [submitting, setSubmitting] = useState(false);
-  const [submitError, setSubmitError] = useState("");
   const [showCancelDialog, setShowCancelDialog] = useState(false);
   const [canceling, setCanceling] = useState(false);
   const [cancelError, setCancelError] = useState("");
   const [cancelSuccess, setCancelSuccess] = useState(false);
   const cancelDialogRef = useRef(null);
   const cancelingRef = useRef(false);
+  const demoCompletionHeadingRef = useRef(null);
   cancelingRef.current = canceling;
 
   useEffect(() => {
-    if (isPreview || !session?.accessToken) return;
+    if (hasDemoCompletion) demoCompletionHeadingRef.current?.focus();
+  }, [hasDemoCompletion]);
+
+  useEffect(() => {
+    if (isDraftPage || !session?.accessToken) return;
     const controller = new AbortController();
     setLoading(true);
     setError("");
@@ -58,7 +66,7 @@ export default function ReservationPage({ reservationId, isComplete = false, dra
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [isPreview, reservationId, session?.accessToken]);
+  }, [isDraftPage, reservationId, session?.accessToken]);
 
   useEffect(() => {
     if (!showCancelDialog) return;
@@ -83,36 +91,6 @@ export default function ReservationPage({ reservationId, isComplete = false, dra
     return () => { document.removeEventListener("keydown", handleKeyDown); previousFocus?.focus?.(); };
   }, [showCancelDialog]);
 
-  const submitReservation = async () => {
-    if (!draft) return;
-    if (!session?.accessToken) {
-      window.sessionStorage.setItem("matgourmand-return-to", "/reservations/preview");
-      navigate("/login");
-      return;
-    }
-    if (submitting) return;
-    setSubmitting(true);
-    setSubmitError("");
-    try {
-      const result = await apiRequest("/api/reservations", {
-        method: "POST",
-        headers: { ...authHeaders(session), "Content-Type": "application/json" },
-        body: JSON.stringify({
-          storeId: Number(draft.storeId),
-          reservationTime: `${draft.date}T${draft.time}:00`,
-          partySize: draft.partySize,
-          requestNote: draft.requestNote
-        })
-      });
-      window.sessionStorage.removeItem("matgourmand-reservation-draft");
-      navigate(`/reservations/${result.id}/complete`);
-    } catch (requestError) {
-      setSubmitError(requestError instanceof TypeError ? "서버에 연결할 수 없습니다." : requestError.message);
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
   const cancelReservation = async () => {
     if (!reservation || canceling) return;
     setCanceling(true);
@@ -132,8 +110,8 @@ export default function ReservationPage({ reservationId, isComplete = false, dra
     }
   };
 
-  const details = isPreview && draft
-    ? {
+  const details = isDraftPage
+    ? draft && {
         storeName: draft.storeName,
         region: draft.region,
         theme: draft.theme,
@@ -151,50 +129,69 @@ export default function ReservationPage({ reservationId, isComplete = false, dra
         }
       : null;
   const showCompletion = isComplete && reservation?.status !== "CANCELED" && reservation?.status !== "REJECTED";
+  const returnPath = isDemoComplete ? "/reservations/payment" : isPayment ? "/reservations/preview" : isPreview ? "/" : "/reservations";
+  const returnLabel = isDemoComplete ? "결제 화면으로 돌아가기" : isPayment ? "예약 내용으로 돌아가기" : isPreview ? "식당 목록으로 돌아가기" : "내 예약으로 돌아가기";
 
   return (
     <div className="min-h-screen bg-[#fffaf6] text-stone-900">
       <div className="mx-auto max-w-6xl px-4 pb-14 pt-5 sm:px-6 lg:px-8">
         {header}
         <main className="mt-5">
-          <button type="button" onClick={() => navigate(isPreview ? "/" : "/reservations")} className="rounded-lg py-2 text-sm font-semibold text-stone-600 hover:text-[#a94444] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#bf4f4f]">← {isPreview ? "식당 목록으로 돌아가기" : "내 예약으로 돌아가기"}</button>
+          <button type="button" onClick={() => navigate(returnPath)} className="rounded-lg py-2 text-sm font-semibold text-stone-600 hover:text-[#a94444] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#bf4f4f]">← {returnLabel}</button>
 
-          <section className="mt-4 overflow-hidden rounded-[2rem] border border-[#f0dfcf] bg-[linear-gradient(135deg,#fff8ef_0%,#f4dacd_100%)] p-6 shadow-[0_24px_60px_rgba(122,73,34,0.08)] sm:p-9">
+          {hasDemoCompletion ? (
+            <section aria-labelledby="demo-completion-title" className="mt-4 rounded-[2rem] border border-emerald-200 bg-[#f0faf3] p-6 sm:p-9">
+              <div className="flex flex-wrap items-start justify-between gap-x-8 gap-y-5 lg:items-center">
+                <div className="flex min-w-0 items-start gap-4 sm:items-center">
+                  <span aria-hidden="true" className="reservation-demo-success-mark grid size-12 shrink-0 place-items-center rounded-full bg-emerald-700 text-white sm:size-15" />
+                  <div>
+                    <h1 id="demo-completion-title" ref={demoCompletionHeadingRef} tabIndex={-1} aria-describedby="demo-completion-description" className="rounded-md text-2xl font-semibold tracking-tight text-emerald-950 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-emerald-700 sm:text-4xl">체험 결제 완료</h1>
+                    <p id="demo-completion-description" className="mt-2 text-sm leading-6 text-emerald-950">이 화면은 결제 체험 결과예요. 실제 결제나 예약 접수는 이루어지지 않았어요.</p>
+                  </div>
+                </div>
+                <dl className="rounded-2xl border border-emerald-200 bg-white px-4 py-3 sm:px-5">
+                  <dt className="text-sm font-semibold text-emerald-800">체험 금액</dt>
+                  <dd className="mt-1 text-2xl font-semibold tracking-tight text-emerald-950 tabular-nums sm:text-3xl">{formatEstimatedDeposit(draft.partySize)}</dd>
+                </dl>
+              </div>
+            </section>
+          ) : <section className="mt-4 overflow-hidden rounded-[2rem] border border-[#f0dfcf] bg-[linear-gradient(135deg,#fff8ef_0%,#f4dacd_100%)] p-6 shadow-[0_24px_60px_rgba(122,73,34,0.08)] sm:p-9">
             <p className="text-sm font-semibold tracking-[0.14em] text-[#a94444]">RESERVATION</p>
             <h1 className="mt-3 font-['Cormorant_Garamond'] text-4xl font-semibold leading-tight sm:text-5xl">
-              {isPreview ? "예약 내용을 확인해 주세요." : showCompletion ? "예약 신청이 접수됐어요." : "예약 상세"}
+              {isDemoComplete ? "체험 결제 결과" : isPayment ? "예약금 결제" : isPreview ? "예약 내용을 확인해 주세요." : showCompletion ? "예약 신청이 접수됐어요." : "예약 상세"}
             </h1>
             <p className="mt-4 max-w-2xl text-sm leading-7 text-stone-700 sm:text-base">
-              {isPreview
-                ? "선택한 날짜와 인원, 요청 사항을 한 번 더 살펴보세요. 이 화면은 예약 접수 전 미리보기입니다."
+              {isDemoComplete ? "이 화면은 결제 체험 결과예요. 실제 결제나 예약 접수는 이루어지지 않았어요."
+                : isPayment ? "예약 내용과 예상 예약금을 확인한 후 결제를 진행해 주세요."
+                : isPreview ? "선택한 날짜와 인원, 요청 사항을 한 번 더 살펴보세요. 이 화면은 예약 접수 전 미리보기입니다."
                 : showCompletion ? `데모 예약 번호 #${reservationId} · 점주 화면에서 상태를 바꿀 수 있어요.` : "예약 정보와 현재 상태를 확인할 수 있습니다."}
             </p>
-          </section>
+          </section>}
 
-          {!isPreview && !session ? (
+          {!isDraftPage && !session ? (
             <section className="mt-5 rounded-[2rem] bg-white p-7 text-center shadow-sm">
               <h2 className="text-xl font-semibold">로그인이 필요합니다</h2>
               <p className="mt-2 text-sm text-stone-500">예약 상세는 본인 계정으로 로그인한 뒤 확인할 수 있어요.</p>
               <button type="button" onClick={() => navigate("/login")} className="mt-5 rounded-full bg-[#dd6b6b] px-6 py-3 text-sm font-semibold text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#bf4f4f]">로그인</button>
             </section>
-          ) : loading ? (
+          ) : !isDraftPage && loading ? (
             <p role="status" className="mt-5 rounded-[2rem] bg-white p-8 text-center text-stone-600">예약 정보를 불러오는 중입니다...</p>
-          ) : error || !details ? (
+          ) : (!isDraftPage && error) || !details ? (
             <section className="mt-5 rounded-[2rem] bg-white p-8 text-center shadow-sm">
               <h2 className="text-xl font-semibold">예약 정보를 표시할 수 없어요</h2>
-              <p role="alert" className="mt-2 text-sm text-stone-500">{error || "확인할 예약 내용이 없습니다. 식당을 선택해 다시 진행해 주세요."}</p>
+              <p role="alert" className="mt-2 text-sm text-stone-500">{(!isDraftPage && error) || "확인할 예약 내용이 없습니다. 식당을 선택해 다시 진행해 주세요."}</p>
             </section>
           ) : (
             <div className="mt-5 grid gap-5 lg:grid-cols-[1.3fr_0.7fr]">
               <section className="rounded-[2rem] border border-stone-100 bg-white p-6 shadow-[0_14px_40px_rgba(15,23,42,0.05)] sm:p-8">
                 <div className="flex flex-wrap items-start justify-between gap-3 border-b border-stone-100 pb-6">
                   <div>
-                    <p className="text-sm font-semibold text-[#a94444]">{isPreview ? "예약 전 확인" : `예약 번호 #${reservation.id}`}</p>
+                    <p className="text-sm font-semibold text-[#a94444]">{isPreview ? "예약 전 확인" : isDraftPage ? "예약 요약" : `예약 번호 #${reservation.id}`}</p>
                     <h2 className="mt-2 text-2xl font-semibold">{details.storeName}</h2>
                     {details.region && <p className="mt-1 text-sm text-stone-500">서울 {details.region} · {details.theme}</p>}
                   </div>
                   <span className={`rounded-full px-4 py-2 text-sm font-semibold ${["CANCELED", "REJECTED"].includes(reservation?.status) ? "bg-stone-100 text-stone-600" : "bg-[#fff1ef] text-[#a94444]"}`}>
-                    {isPreview ? "아직 접수 전" : statusLabels[reservation.status] || reservation.status}
+                    {isDemoComplete ? "체험용" : isDraftPage ? "아직 접수 전" : statusLabels[reservation.status] || reservation.status}
                   </span>
                 </div>
 
@@ -202,7 +199,7 @@ export default function ReservationPage({ reservationId, isComplete = false, dra
                   <div><dt className="text-sm text-stone-500">방문 일시</dt><dd className="mt-2 font-semibold">{formatDateTime(details.dateTime)}</dd></div>
                   <div><dt className="text-sm text-stone-500">방문 인원</dt><dd className="mt-2 font-semibold">{details.partySize}명</dd></div>
                   {details.customerName && <div><dt className="text-sm text-stone-500">예약자</dt><dd className="mt-2 font-semibold">{details.customerName}</dd></div>}
-                  {!isPreview && <div><dt className="text-sm text-stone-500">신청 일시</dt><dd className="mt-2 font-semibold">{formatDateTime(reservation.createdAt)}</dd></div>}
+                  {!isDraftPage && <div><dt className="text-sm text-stone-500">신청 일시</dt><dd className="mt-2 font-semibold">{formatDateTime(reservation.createdAt)}</dd></div>}
                 </dl>
                 <div className="border-t border-stone-100 pt-6">
                   <h3 className="text-sm font-semibold">요청 사항</h3>
@@ -210,14 +207,22 @@ export default function ReservationPage({ reservationId, isComplete = false, dra
                 </div>
               </section>
 
-              <aside className="self-start rounded-[2rem] bg-[#f7f1e8] p-4 sm:p-5">
+              {isDraftPage ? (
+                <ReservationDeposit
+                  key={reservationId}
+                  draft={draft}
+                  isPayment={isPayment}
+                  isDemoComplete={isDemoComplete}
+                  onDemoComplete={() => navigate("/reservations/payment/demo-complete")}
+                  onContinue={() => navigate("/reservations/payment")}
+                  onEdit={() => navigate(detailReturnPath ? `${detailReturnPath}/reserve` : `/?store=${encodeURIComponent(draft.storeId)}`)}
+                />
+              ) : <aside className="self-start rounded-[2rem] bg-[#f7f1e8] p-4 sm:p-5">
                 <div className="rounded-[1.7rem] bg-white p-6">
                   <p className="text-sm font-semibold text-[#a94444]">안내</p>
-                  <h2 className="mt-2 text-lg font-semibold">{isPreview ? "아직 예약이 접수되지 않았어요" : "예약 상태를 확인해 주세요"}</h2>
+                  <h2 className="mt-2 text-lg font-semibold">예약 상태를 확인해 주세요</h2>
                   <p className="mt-3 text-sm leading-6 text-stone-600">
-                    {isPreview
-                      ? "예약 신청하기를 누르면 이 브라우저에 데모 예약이 저장됩니다."
-                      : reservation.status === "PENDING"
+                    {reservation.status === "PENDING"
                         ? "식당에서 예약을 확인하고 있습니다. 상태가 변경되면 이 페이지에서 다시 확인해 주세요."
                         : reservation.status === "CONFIRMED"
                           ? "예약이 확정되었습니다. 방문 일시를 다시 확인해 주세요."
@@ -225,16 +230,11 @@ export default function ReservationPage({ reservationId, isComplete = false, dra
                             ? "식당에서 예약을 거절했습니다. 다른 시간대를 선택해 다시 예약해 주세요."
                             : "취소된 예약입니다."}
                   </p>
-                  {isPreview && (
-                    <button type="button" onClick={() => navigate(detailReturnPath ? `${detailReturnPath}/reserve` : `/?store=${encodeURIComponent(draft.storeId)}`)} className="mt-6 w-full rounded-full bg-[#dd6b6b] px-5 py-3 text-sm font-semibold text-white hover:bg-[#c85858] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#bf4f4f]">예약 내용 수정하기</button>
-                  )}
-                  {isPreview && <button type="button" onClick={submitReservation} disabled={submitting} className="mt-3 w-full rounded-full bg-stone-900 px-5 py-3 text-sm font-semibold text-white hover:bg-stone-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#bf4f4f] disabled:cursor-wait disabled:opacity-60">{submitting ? "예약을 접수하는 중..." : session ? "예약 신청하기" : "로그인하고 예약 신청하기"}</button>}
-                  {submitError && <p role="alert" className="mt-3 rounded-xl bg-red-50 p-3 text-sm text-red-700">{submitError}</p>}
                   {cancelSuccess && <p role="status" className="mt-4 rounded-xl bg-[#fff1ef] p-3 text-sm text-[#a94444]">예약이 취소되었습니다.</p>}
-                  {!isPreview && !["CANCELED", "REJECTED"].includes(reservation?.status) && new Date(reservation.reservationTime) > new Date() && <button type="button" onClick={() => { setCancelError(""); setShowCancelDialog(true); }} className="mt-5 w-full rounded-full border border-[#dd6b6b] px-5 py-3 text-sm font-semibold text-[#a94444] hover:bg-[#fff1ef] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#bf4f4f]">예약 취소</button>}
-                  {!isPreview && <button type="button" onClick={() => navigate("/reservations")} className="mt-3 w-full rounded-full bg-[#fbf6f0] px-5 py-3 text-sm font-semibold text-stone-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#bf4f4f]">내 예약 목록</button>}
+                  {!["CANCELED", "REJECTED"].includes(reservation?.status) && new Date(reservation.reservationTime) > new Date() && <button type="button" onClick={() => { setCancelError(""); setShowCancelDialog(true); }} className="mt-5 w-full rounded-full border border-[#dd6b6b] px-5 py-3 text-sm font-semibold text-[#a94444] hover:bg-[#fff1ef] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#bf4f4f]">예약 취소</button>}
+                  <button type="button" onClick={() => navigate("/reservations")} className="mt-3 w-full rounded-full bg-[#fbf6f0] px-5 py-3 text-sm font-semibold text-stone-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#bf4f4f]">내 예약 목록</button>
                 </div>
-              </aside>
+              </aside>}
             </div>
           )}
         </main>
