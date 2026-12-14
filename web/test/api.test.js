@@ -44,7 +44,8 @@ test("데모 예약 신청, 좌석 차감, 점주 확정과 고객 취소", asyn
   assert.equal(reservation.status, "PENDING");
   assert.ok(!(await apiRequest(timePath)).includes(time));
   await assert.rejects(apiRequest("/api/reservations", request), /잔여석이 부족합니다/);
-  assert.deepEqual(await apiRequest(`/api/stores/${store.id}/reservations`, { headers: owner }), [reservation]);
+  const ownerReservations = await apiRequest(`/api/stores/${store.id}/reservations`, { headers: owner });
+  assert.deepEqual(ownerReservations.filter((item) => !item.ownerExample), [reservation]);
 
   const detailPath = `/api/reservations/${reservation.id}`;
   await apiRequest(`${detailPath}/confirm`, { method: "PUT", headers: owner });

@@ -13,7 +13,7 @@ const StoreDetailPage = lazy(() => import("./StoreDetailPage"));
 const ReservationDialog = lazy(() => import("./ReservationDialog"));
 const ReservationPage = lazy(() => import("./ReservationPage"));
 const ReservationListPage = lazy(() => import("./ReservationListPage"));
-const OwnerReservationPage = lazy(() => import("./OwnerReservationPage"));
+const OwnerHomePage = lazy(() => import("./OwnerHomePage"));
 
 const priceRanges = [
   { key: "under-20000", label: "2만원 미만", min: 0, max: 20000 },
@@ -96,7 +96,7 @@ export default function App() {
   const [route, setRoute] = useState(getRoute);
   const [pendingReservationPath, setPendingReservationPath] = useState(null);
   const loginDialogRef = useRef(null);
-  const [stores, setStores] = useState([]);
+  const [storeRecords, setStoreRecords] = useState([]);
   const [storesLoading, setStoresLoading] = useState(true);
   const [storesError, setStoresError] = useState("");
   const [storesReloadKey, setStoresReloadKey] = useState(0);
@@ -108,6 +108,13 @@ export default function App() {
       return null;
     }
   });
+  const isOwner = session?.user?.role === "OWNER";
+  const ownerId = isOwner ? session.user.id : null;
+  const stores = useMemo(() => storeRecords.filter((store) => store.status !== "HIDDEN").map(mapStore), [storeRecords]);
+  const ownedStores = useMemo(() => {
+    const store = ownerId === null ? undefined : storeRecords.find((item) => String(item.ownerId) === String(ownerId));
+    return store ? [store] : [];
+  }, [storeRecords, ownerId]);
 
   useEffect(() => {
     const handleHashChange = () => setRoute(getRoute());
@@ -120,7 +127,7 @@ export default function App() {
     setStoresLoading(true);
     setStoresError("");
     apiRequest("/api/stores", { signal: controller.signal })
-      .then((data) => setStores(data.filter((store) => store.status !== "HIDDEN").map(mapStore)))
+      .then((data) => { if (!controller.signal.aborted) setStoreRecords(data); })
       .catch((error) => {
         if (error.name !== "AbortError") setStoresError(error instanceof TypeError ? "서버에 연결할 수 없습니다." : error.message);
       })
@@ -138,14 +145,19 @@ export default function App() {
     const nextSession = { accessToken: auth.accessToken, user: auth.user };
     window.sessionStorage.setItem("matgourmand-session", JSON.stringify(nextSession));
     setSession(nextSession);
-    const returnTo = window.sessionStorage.getItem("matgourmand-return-to") || "/";
+    const returnTo = window.sessionStorage.getItem("matgourmand-return-to");
     window.sessionStorage.removeItem("matgourmand-return-to");
-    navigate(returnTo);
+    if (auth.user?.role === "OWNER") {
+      navigate("/owner");
+    } else {
+      navigate(!returnTo || returnTo === "/owner" || returnTo.startsWith("/owner/") ? "/" : returnTo);
+    }
   };
 
   const handleLogout = () => {
     window.sessionStorage.removeItem("matgourmand-session");
     setSession(null);
+    if (ownerHome) navigate("/");
   };
 
   const [pathname, query] = route.split("?");
@@ -154,15 +166,26 @@ export default function App() {
     (pathname.endsWith("/reserve") || searchParams.get("reserve") === "1");
   const requestedStoreId = pathname === "/" ? searchParams.get("store") : null;
   const reservationDraftPage = ["/reservations/preview", "/reservations/payment", "/reservations/payment/demo-complete"].includes(pathname);
-  const loginRequired = !session && (reservationPage || reservationDraftPage || Boolean(requestedStoreId));
+  const legacyOwnerRoute = pathname === "/owner/reservations";
+  const ownerHome = pathname === "/owner" || legacyOwnerRoute;
+  const ownerHomeForbidden = ownerHome && Boolean(session) && !isOwner;
+  const loginRequired = !session && (reservationPage || reservationDraftPage || ownerHome || Boolean(requestedStoreId));
 
   useEffect(() => {
     if (!loginRequired) return;
-    window.sessionStorage.setItem("matgourmand-return-to", route);
+    window.sessionStorage.setItem("matgourmand-return-to", ownerHome ? "/owner" : route);
     window.location.replace("#/login");
     setRoute("/login");
     window.scrollTo({ top: 0 });
-  }, [loginRequired, route]);
+  }, [loginRequired, ownerHome, route]);
+
+  useEffect(() => {
+    if (!ownerHomeForbidden && !(legacyOwnerRoute && isOwner)) return;
+    const destination = ownerHomeForbidden ? "/" : "/owner";
+    window.location.replace(`#${destination}`);
+    setRoute(destination);
+    window.scrollTo({ top: 0 });
+  }, [isOwner, legacyOwnerRoute, ownerHomeForbidden]);
 
   useEffect(() => {
     if (pendingReservationPath) loginDialogRef.current?.showModal();
@@ -199,7 +222,7 @@ export default function App() {
     </>
   );
 
-  if (loginRequired) return null;
+  if (loginRequired || ownerHomeForbidden || legacyOwnerRoute) return null;
 
   const renderPage = (page) => (
     <Suspense fallback={
@@ -215,12 +238,13 @@ export default function App() {
   );
 
   if (route === "/login" || route === "/signup") {
+    const returnPath = window.sessionStorage.getItem("matgourmand-return-to")?.split("?")[0];
     return renderPage(
       <AuthPage
         key={route}
         mode={route === "/login" ? "login" : "signup"}
         navigate={navigate}
-        reservationLogin={route === "/login" && Boolean(window.sessionStorage.getItem("matgourmand-return-to"))}
+        reservationLogin={route === "/login" && Boolean(returnPath) && returnPath !== "/owner" && returnPath !== "/owner/reservations"}
         onAuthenticated={handleAuthenticated}
         header={header}
       />
@@ -245,8 +269,16 @@ export default function App() {
     return renderPage(<ReservationListPage session={session} navigate={navigate} header={header} />);
   }
 
-  if (route === "/owner/reservations") {
-    return renderPage(<OwnerReservationPage session={session} navigate={navigate} header={header} />);
+  if (ownerHome && isOwner) {
+    return renderPage(<OwnerHomePage
+      key={ownerId}
+      stores={ownedStores}
+      session={session}
+      loading={storesLoading}
+      error={storesError}
+      retry={() => setStoresReloadKey((key) => key + 1)}
+      header={header}
+    />);
   }
 
   if (route.startsWith("/reservations/")) {
