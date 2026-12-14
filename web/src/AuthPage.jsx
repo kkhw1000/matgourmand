@@ -36,7 +36,8 @@ export default function AuthPage({ mode, navigate, reservationLogin, onAuthentic
       ? {
           email: form.email.trim(),
           name: form.name.trim(),
-          role: form.role
+          role: form.role,
+          phone: form.phone.trim()
         }
       : { email: form.email.trim() };
 

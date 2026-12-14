@@ -13,7 +13,6 @@ const StoreDetailPage = lazy(() => import("./StoreDetailPage"));
 const ReservationDialog = lazy(() => import("./ReservationDialog"));
 const ReservationPage = lazy(() => import("./ReservationPage"));
 const ReservationListPage = lazy(() => import("./ReservationListPage"));
-const OwnerReservationPage = lazy(() => import("./OwnerReservationPage"));
 const OwnerHomePage = lazy(() => import("./OwnerHomePage"));
 
 const priceRanges = [
@@ -112,7 +111,10 @@ export default function App() {
   const isOwner = session?.user?.role === "OWNER";
   const ownerId = isOwner ? session.user.id : null;
   const stores = useMemo(() => storeRecords.filter((store) => store.status !== "HIDDEN").map(mapStore), [storeRecords]);
-  const ownedStores = useMemo(() => ownerId === null ? [] : storeRecords.filter((store) => String(store.ownerId) === String(ownerId)), [storeRecords, ownerId]);
+  const ownedStores = useMemo(() => {
+    const store = ownerId === null ? undefined : storeRecords.find((item) => String(item.ownerId) === String(ownerId));
+    return store ? [store] : [];
+  }, [storeRecords, ownerId]);
 
   useEffect(() => {
     const handleHashChange = () => setRoute(getRoute());
@@ -146,7 +148,7 @@ export default function App() {
     const returnTo = window.sessionStorage.getItem("matgourmand-return-to");
     window.sessionStorage.removeItem("matgourmand-return-to");
     if (auth.user?.role === "OWNER") {
-      navigate(returnTo === "/owner/reservations" ? returnTo : "/owner");
+      navigate("/owner");
     } else {
       navigate(!returnTo || returnTo === "/owner" || returnTo.startsWith("/owner/") ? "/" : returnTo);
     }
@@ -164,24 +166,26 @@ export default function App() {
     (pathname.endsWith("/reserve") || searchParams.get("reserve") === "1");
   const requestedStoreId = pathname === "/" ? searchParams.get("store") : null;
   const reservationDraftPage = ["/reservations/preview", "/reservations/payment", "/reservations/payment/demo-complete"].includes(pathname);
-  const ownerHome = pathname === "/owner";
+  const legacyOwnerRoute = pathname === "/owner/reservations";
+  const ownerHome = pathname === "/owner" || legacyOwnerRoute;
   const ownerHomeForbidden = ownerHome && Boolean(session) && !isOwner;
   const loginRequired = !session && (reservationPage || reservationDraftPage || ownerHome || Boolean(requestedStoreId));
 
   useEffect(() => {
     if (!loginRequired) return;
-    window.sessionStorage.setItem("matgourmand-return-to", route);
+    window.sessionStorage.setItem("matgourmand-return-to", ownerHome ? "/owner" : route);
     window.location.replace("#/login");
     setRoute("/login");
     window.scrollTo({ top: 0 });
-  }, [loginRequired, route]);
+  }, [loginRequired, ownerHome, route]);
 
   useEffect(() => {
-    if (!ownerHomeForbidden) return;
-    window.location.replace("#/");
-    setRoute("/");
+    if (!ownerHomeForbidden && !(legacyOwnerRoute && isOwner)) return;
+    const destination = ownerHomeForbidden ? "/" : "/owner";
+    window.location.replace(`#${destination}`);
+    setRoute(destination);
     window.scrollTo({ top: 0 });
-  }, [ownerHomeForbidden]);
+  }, [isOwner, legacyOwnerRoute, ownerHomeForbidden]);
 
   useEffect(() => {
     if (pendingReservationPath) loginDialogRef.current?.showModal();
@@ -218,7 +222,7 @@ export default function App() {
     </>
   );
 
-  if (loginRequired || ownerHomeForbidden) return null;
+  if (loginRequired || ownerHomeForbidden || legacyOwnerRoute) return null;
 
   const renderPage = (page) => (
     <Suspense fallback={
@@ -240,7 +244,7 @@ export default function App() {
         key={route}
         mode={route === "/login" ? "login" : "signup"}
         navigate={navigate}
-        reservationLogin={route === "/login" && Boolean(returnPath) && returnPath !== "/owner"}
+        reservationLogin={route === "/login" && Boolean(returnPath) && returnPath !== "/owner" && returnPath !== "/owner/reservations"}
         onAuthenticated={handleAuthenticated}
         header={header}
       />
@@ -265,10 +269,6 @@ export default function App() {
     return renderPage(<ReservationListPage session={session} navigate={navigate} header={header} />);
   }
 
-  if (route === "/owner/reservations") {
-    return renderPage(<OwnerReservationPage session={session} navigate={navigate} header={header} />);
-  }
-
   if (ownerHome && isOwner) {
     return renderPage(<OwnerHomePage
       key={ownerId}
@@ -277,7 +277,6 @@ export default function App() {
       loading={storesLoading}
       error={storesError}
       retry={() => setStoresReloadKey((key) => key + 1)}
-      navigate={navigate}
       header={header}
     />);
   }
