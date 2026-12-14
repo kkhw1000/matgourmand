@@ -5,7 +5,12 @@ const stores = [
   { id: 2, ownerId: 2, name: "연남 파스타룸", region: "연남", address: "서울 마포구 연남동", theme: "이탈리안", averagePrice: 26000, status: "OPEN", description: "생면 파스타와 와인을 즐기는 작은 공간" },
   { id: 3, ownerId: 2, name: "한남 스시하루", region: "한남", address: "서울 용산구 한남동", theme: "일식", averagePrice: 75000, status: "OPEN", description: "셰프가 준비하는 계절 스시 코스" },
   { id: 4, ownerId: 2, name: "을지로 불꽃집", region: "을지로", address: "서울 중구 을지로", theme: "한식", averagePrice: 18000, status: "OPEN", description: "숯불구이와 따뜻한 제철 반찬" },
-  { id: 5, ownerId: 2, name: "성수 라페트", region: "성수", address: "서울 성동구 성수동", theme: "프렌치", averagePrice: 49000, status: "CLOSED", description: "계절별로 메뉴가 바뀌는 프렌치 비스트로" }
+  { id: 5, ownerId: 2, name: "성수 라페트", region: "성수", address: "서울 성동구 성수동", theme: "프렌치", averagePrice: 49000, status: "CLOSED", description: "계절별로 메뉴가 바뀌는 프렌치 비스트로" },
+  { id: 6, ownerId: 2, name: "성수 여울소반", region: "성수", address: "서울 성동구 성수동", theme: "한식", averagePrice: 28000, status: "OPEN", description: "나물과 솥밥을 곁들인 계절 한상" },
+  { id: 7, ownerId: 2, name: "연남 반달화덕", region: "연남", address: "서울 마포구 연남동", theme: "이탈리안", averagePrice: 31000, status: "OPEN", description: "화덕 피자와 오븐에 구운 채소를 내는 동네 식당" },
+  { id: 8, ownerId: 2, name: "한남 저녁결", region: "한남", address: "서울 용산구 한남동", theme: "일식", averagePrice: 54000, status: "OPEN", description: "제철 생선구이와 다시마 육수를 곁들인 저녁 정식" },
+  { id: 9, ownerId: 2, name: "을지로 모락찬방", region: "을지로", address: "서울 중구 을지로", theme: "한식", averagePrice: 22000, status: "OPEN", description: "직접 담근 장으로 끓이는 찌개와 매일 바뀌는 반찬" },
+  { id: 10, ownerId: 2, name: "연남 노을비스트로", region: "연남", address: "서울 마포구 연남동", theme: "프렌치", averagePrice: 46000, status: "OPEN", description: "제철 재료로 만든 프렌치 소접시를 나누는 식당" }
 ];
 
 const demoUsers = [
@@ -13,13 +18,43 @@ const demoUsers = [
   { id: 2, email: "owner@example.com", name: "체험 점주", role: "OWNER" }
 ];
 const times = ["11:30", "12:00", "12:30", "17:30", "18:00", "18:30", "19:00", "19:30"];
+const ownerExamples = [
+  { id: -1, storeId: 6, days: 1, time: "12:00", partySize: 2, status: "PENDING", requestNote: "가능하면 창가 자리 부탁드려요." },
+  { id: -2, storeId: 7, days: 2, time: "19:00", partySize: 4, status: "PENDING", requestNote: "" },
+  { id: -3, storeId: 8, days: 3, time: "18:30", partySize: 2, status: "CONFIRMED", requestNote: "" },
+  { id: -4, storeId: 9, days: 4, time: "12:30", partySize: 3, status: "CONFIRMED", requestNote: "유아 의자가 있으면 부탁드려요." },
+  { id: -5, storeId: 10, days: 5, time: "17:30", partySize: 5, status: "REJECTED", requestNote: "" },
+  { id: -6, storeId: 1, days: 2, time: "18:00", partySize: 3, status: "PENDING", requestNote: "" },
+  { id: -7, storeId: 2, days: 3, time: "12:30", partySize: 2, status: "PENDING", requestNote: "조용한 자리가 있으면 부탁드려요." },
+  { id: -8, storeId: 3, days: 4, time: "19:00", partySize: 2, status: "CONFIRMED", requestNote: "" },
+  { id: -9, storeId: 4, days: 5, time: "18:30", partySize: 4, status: "REJECTED", requestNote: "" },
+  { id: -10, storeId: 1, days: 6, time: "11:30", partySize: 2, status: "REJECTED", requestNote: "" }
+];
 let memoryState;
 
 function loadState() {
   const saved = globalThis.localStorage?.getItem(storageKey);
-  if (saved) return JSON.parse(saved);
-  if (!globalThis.localStorage && memoryState) return memoryState;
-  return { users: demoUsers.slice(), reservations: [] };
+  const state = saved ? JSON.parse(saved) : memoryState ?? { users: demoUsers.slice(), reservations: [] };
+  const existingIds = new Set(state.reservations.map((item) => item.id));
+  const missingExamples = ownerExamples.filter((example) => !existingIds.has(example.id));
+  if (missingExamples.length === 0) return state;
+
+  const createdAt = new Date();
+  for (const { days, time, ...example } of missingExamples) {
+    const visitDate = new Date(createdAt);
+    visitDate.setDate(visitDate.getDate() + days);
+    state.reservations.push({
+      ...example,
+      ownerExample: true,
+      storeName: stores.find((store) => store.id === example.storeId).name,
+      customerId: example.id,
+      customerName: `체험 손님 ${Math.abs(example.id)}`,
+      reservationTime: `${visitDate.toLocaleDateString("sv-SE")}T${time}:00`,
+      createdAt: createdAt.toISOString()
+    });
+  }
+  saveState(state);
+  return state;
 }
 
 function saveState(state) {
@@ -36,7 +71,7 @@ function availableTimes(store, date, partySize, reservations) {
   return times.filter((time) => {
     const slot = `${date}T${time}:00`;
     if (!(new Date(slot) > new Date())) return false;
-    const seats = reservations.filter((item) => item.storeId === store.id && item.reservationTime === slot &&
+    const seats = reservations.filter((item) => !item.ownerExample && item.storeId === store.id && item.reservationTime === slot &&
       ["PENDING", "CONFIRMED"].includes(item.status)).reduce((total, item) => total + item.partySize, 0);
     return seats + partySize <= 6;
   });
@@ -103,7 +138,7 @@ export async function apiRequest(path, { method = "GET", headers, body, signal }
         throw new Error("선택한 시간대의 잔여석이 부족합니다.");
       }
       const reservation = {
-        id: (reservations.at(-1)?.id ?? 0) + 1, storeId: store.id, storeName: store.name,
+        id: reservations.reduce((maxId, item) => Math.max(maxId, item.id), 0) + 1, storeId: store.id, storeName: store.name,
         customerId: user.id, customerName: user.name, reservationTime, partySize, requestNote,
         createdAt: new Date().toISOString(), status: "PENDING"
       };
