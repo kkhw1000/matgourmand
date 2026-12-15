@@ -1,7 +1,12 @@
-export default function SiteHeader({ navigate, session, onLogout }) {
+const ownerSections = [
+  { id: "reservations", label: "예약 관리", href: "#/owner" },
+  { id: "dashboard", label: "운영 대시보드", href: "#/owner/dashboard" },
+];
+
+export default function SiteHeader({ navigate, session, onLogout, ownerSection }) {
   const isOwner = session?.user?.role === "OWNER";
   return (
-    <header className="flex items-center justify-between gap-2 rounded-3xl border border-stone-100 bg-white px-3 py-3 shadow-[0_10px_30px_rgba(15,23,42,0.05)] sm:gap-3 sm:px-5">
+    <header className="flex flex-wrap items-center justify-between gap-2 rounded-3xl border border-stone-100 bg-white px-3 py-3 shadow-[0_10px_30px_rgba(15,23,42,0.05)] sm:gap-3 sm:px-5">
       <button
         type="button"
         onClick={() => navigate(isOwner ? "/owner" : "/")}
@@ -16,6 +21,16 @@ export default function SiteHeader({ navigate, session, onLogout }) {
           <span className="hidden truncate text-xs text-stone-500 sm:block">맛있는 순간을 위한 예약</span>
         </span>
       </button>
+
+      {ownerSection && (
+        <nav aria-label="점주 메뉴" className="order-last flex w-full gap-1 rounded-xl bg-[#fff8f2] p-1 sm:order-none sm:ml-auto sm:w-auto">
+          {ownerSections.map(({ id, label, href }) => (
+            <a key={id} href={href} aria-current={id === ownerSection ? "page" : undefined} className={`flex min-h-10 flex-1 items-center justify-center whitespace-nowrap rounded-lg px-3 py-2 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#bf4f4f] ${id === ownerSection ? "bg-[#a94444] text-white" : "text-stone-700 hover:bg-[#fbe7e5]"}`}>
+              {label}
+            </a>
+          ))}
+        </nav>
+      )}
 
       {session ? (
         <div className="flex items-center gap-1 sm:gap-3">

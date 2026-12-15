@@ -148,7 +148,7 @@ export default function App() {
     const returnTo = window.sessionStorage.getItem("matgourmand-return-to");
     window.sessionStorage.removeItem("matgourmand-return-to");
     if (auth.user?.role === "OWNER") {
-      navigate("/owner");
+      navigate(returnTo === "/owner/dashboard" || returnTo === "/owner?tab=pending" ? returnTo : "/owner");
     } else {
       navigate(!returnTo || returnTo === "/owner" || returnTo.startsWith("/owner/") ? "/" : returnTo);
     }
@@ -167,17 +167,18 @@ export default function App() {
   const requestedStoreId = pathname === "/" ? searchParams.get("store") : null;
   const reservationDraftPage = ["/reservations/preview", "/reservations/payment", "/reservations/payment/demo-complete"].includes(pathname);
   const legacyOwnerRoute = pathname === "/owner/reservations";
-  const ownerHome = pathname === "/owner" || legacyOwnerRoute;
+  const ownerDashboard = pathname === "/owner/dashboard";
+  const ownerHome = pathname === "/owner" || legacyOwnerRoute || ownerDashboard;
   const ownerHomeForbidden = ownerHome && Boolean(session) && !isOwner;
   const loginRequired = !session && (reservationPage || reservationDraftPage || ownerHome || Boolean(requestedStoreId));
 
   useEffect(() => {
     if (!loginRequired) return;
-    window.sessionStorage.setItem("matgourmand-return-to", ownerHome ? "/owner" : route);
+    window.sessionStorage.setItem("matgourmand-return-to", legacyOwnerRoute ? "/owner" : route);
     window.location.replace("#/login");
     setRoute("/login");
     window.scrollTo({ top: 0 });
-  }, [loginRequired, ownerHome, route]);
+  }, [loginRequired, legacyOwnerRoute, route]);
 
   useEffect(() => {
     if (!ownerHomeForbidden && !(legacyOwnerRoute && isOwner)) return;
@@ -205,7 +206,7 @@ export default function App() {
 
   const header = (
     <>
-      <SiteHeader navigate={navigate} session={session} onLogout={handleLogout} />
+      <SiteHeader navigate={navigate} session={session} onLogout={handleLogout} ownerSection={ownerHome && isOwner ? (ownerDashboard ? "dashboard" : "reservations") : undefined} />
       {pendingReservationPath && (
         <dialog ref={loginDialogRef} onClose={() => setPendingReservationPath(null)} aria-labelledby="reservation-login-title" className="m-auto w-[calc(100%-2rem)] max-w-sm rounded-3xl bg-white p-6 text-stone-900 shadow-xl backdrop:bg-stone-950/50">
           <h2 id="reservation-login-title" className="text-xl font-semibold">예약하려면 로그인이 필요해요</h2>
@@ -244,7 +245,7 @@ export default function App() {
         key={route}
         mode={route === "/login" ? "login" : "signup"}
         navigate={navigate}
-        reservationLogin={route === "/login" && Boolean(returnPath) && returnPath !== "/owner" && returnPath !== "/owner/reservations"}
+        reservationLogin={route === "/login" && Boolean(returnPath) && returnPath !== "/owner" && !returnPath.startsWith("/owner/")}
         onAuthenticated={handleAuthenticated}
         header={header}
       />
@@ -278,6 +279,8 @@ export default function App() {
       error={storesError}
       retry={() => setStoresReloadKey((key) => key + 1)}
       header={header}
+      dashboard={ownerDashboard}
+      pendingOnly={searchParams.get("tab") === "pending"}
     />);
   }
 
