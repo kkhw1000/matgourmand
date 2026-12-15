@@ -11,7 +11,7 @@ const stores = [
   { id: 8, ownerId: -8, name: "한남 저녁결", region: "한남", address: "서울 용산구 한남동", theme: "일식", averagePrice: 54000, status: "OPEN", description: "제철 생선구이와 다시마 육수를 곁들인 저녁 정식" },
   { id: 9, ownerId: -9, name: "을지로 모락찬방", region: "을지로", address: "서울 중구 을지로", theme: "한식", averagePrice: 22000, status: "OPEN", description: "직접 담근 장으로 끓이는 찌개와 매일 바뀌는 반찬" },
   { id: 10, ownerId: -10, name: "연남 노을비스트로", region: "연남", address: "서울 마포구 연남동", theme: "프렌치", averagePrice: 46000, status: "OPEN", description: "제철 재료로 만든 프렌치 소접시를 나누는 식당" }
-];
+].map((store) => ({ capacityPerSlot: 6, ...store }));
 
 const demoUsers = [
   { id: 1, email: "customer@example.com", name: "체험 고객", role: "CUSTOMER", phone: "010-0000-0000" },
@@ -93,13 +93,13 @@ function sessionFor(user) {
 }
 
 function availableTimes(store, date, partySize, reservations) {
-  if (store.status !== "OPEN" || !Number.isInteger(partySize) || partySize < 1 || partySize > 6) return [];
+  if (store.status !== "OPEN" || !Number.isInteger(partySize) || partySize < 1 || partySize > store.capacityPerSlot) return [];
   return times.filter((time) => {
     const slot = `${date}T${time}:00`;
     if (!(new Date(slot) > new Date())) return false;
     const seats = reservations.filter((item) => !item.ownerExample && item.storeId === store.id && item.reservationTime === slot &&
       ["PENDING", "CONFIRMED"].includes(item.status)).reduce((total, item) => total + item.partySize, 0);
-    return seats + partySize <= 6;
+    return seats + partySize <= store.capacityPerSlot;
   });
 }
 

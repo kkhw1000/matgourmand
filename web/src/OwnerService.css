@@ -1,0 +1,133 @@
+.owner-service {color:#302820; font:15px Arial,'Malgun Gothic',sans-serif; letter-spacing:-.45px}
+.owner-service header, .owner-service .service-row, .owner-service footer, .owner-service article, .owner-service section, .owner-service .slot {display:flex; align-items:center; justify-content:space-between}
+.owner-service h1, .owner-service h2, .owner-service p {margin:0}
+.owner-service h1 {font-size:30px; letter-spacing:-1.5px}
+.owner-service h2 {font-size:19px}
+.owner-service small, .owner-service p, .owner-service footer {color:#70645a; font-size:13px}
+.owner-service header small {font-weight:bold; color:#974629; display:block; margin-bottom:7px; letter-spacing:1px}
+.owner-service button {font:inherit; color:inherit; cursor:pointer; background:none; border:0; border-radius:10px; transition:.2s}
+.owner-service button:hover {background:#f8eee5}
+.owner-service header button, .owner-service .reset {font-size:13px; background:white; padding:10px 13px; border:1px solid #e9e1d9}
+.owner-service article, .owner-service aside {background:white; border:1px solid #ebe5dc; border-radius:22px; box-shadow:0 3px 8px #56341c04}
+.owner-service article {margin:23px 0 18px; padding:24px 0}
+.owner-service section {width:33.33%; justify-content:flex-start; gap:17px; padding:0 30px; font-size:14px; font-weight:bold; color:#6d625a}
+.owner-service section+section {border-left:1px solid #eee5db}
+.owner-service strong {display:block; color:#302820; margin-top:5px; font-size:17px}
+.owner-service em {font:bold 36px Arial; letter-spacing:-1.7px; margin-right:5px}
+.owner-service svg {width:50px; height:50px; padding:13px; background:#fff0e4; color:#bc542e; border-radius:17px}
+.owner-service section:nth-child(2) svg {background:#eef3e9; color:#53755b}
+.owner-service section:last-child svg {background:#f7f0dc; color:#987028}
+.owner-service .service-grid {display:grid; grid-template-columns:1.52fr 1fr; gap:18px; align-items:start}
+.owner-service aside {padding:25px; min-width:0}
+.owner-service p {margin:7px 0 0}
+.owner-service mark {font-size:13px; background:#fff0e5; color:#ae4421; border-radius:20px; padding:7px 12px; font-weight:bold}
+.owner-service .plot {height:286px;display:flex;position:relative;background:linear-gradient(to right,#f6f6f5 var(--pos),#fff6eb var(--pos));border-radius:15px 15px 0 0;border-bottom:1px solid #dbd2ca;margin:53px 0 54px}
+.owner-service .plot:before {content:"";position:absolute;inset:0;background:repeating-linear-gradient(0deg,transparent 0 56px,#87694614 56px 57px)}
+.owner-service .col {position:relative;flex:1;min-width:0;padding:0;display:flex;flex-direction:column;align-items:center;justify-content:flex-end}
+.owner-service .col:hover,.owner-service .col:focus-visible,.owner-service .col[aria-pressed=true] {background:#8e532210}
+.owner-service .col.dim:not(:hover):not(:focus-visible) {opacity:.24}
+.owner-service .col span {position:absolute;top:105%;font-size:13px;color:#615751}
+.owner-service .col b {font-size:13px;white-space:nowrap;margin-bottom:8px;color:#6e625b}
+.owner-service .col i,.owner-service .key i {display:block;width:54%;max-width:46px;background:linear-gradient(#f48a36,#ffbe81);border-radius:10px 10px 0 0;transform-origin:bottom}
+.owner-service .past i {background:repeating-linear-gradient(135deg,#d7d4d1 0 5px,#b3aeaa 5px 7px)}
+.owner-service .peak i {border:2px solid #df510f;box-shadow:0 0 16px #eb650d35}
+.owner-service .peak.future i {background:linear-gradient(#d9430a,#ff8430)}
+.owner-service .peak b,.owner-service .peak span {color:#bc400a;font-weight:bold}
+.owner-service aside svg {display:inline-block;vertical-align:-3px;width:16px;height:16px;padding:0;color:inherit;background:none;border-radius:0}
+.owner-service .peak-badge {border-radius:30px;font-size:11px;padding:4px;background:#ad390c;color:white;margin-bottom:5px;white-space:nowrap;font-weight:700}
+.owner-service .peak-badge svg {width:13px;height:13px;margin-right:1px}
+.owner-service .now {position:absolute;height:100%;left:var(--pos);border-left:2px dashed #63351d;pointer-events:none}
+.owner-service .now b {position:absolute;bottom:100%;left:-1px;transform:translateX(-50%);background:#442b20;color:white;padding:8px 12px;border-radius:20px;font-size:13px}
+.owner-service .now svg {margin-right:5px}
+.owner-service .now:after {content:'';position:absolute;left:-6px;bottom:-5px;width:10px;height:10px;border-radius:50%;background:#442b20}
+.owner-service .key {display:flex;justify-content:center;gap:10px;font-size:13px;font-weight:bold}
+.owner-service .key button {display:flex;align-items:center;gap:6px;padding:10px 14px;border-radius:25px;background:#fff3e6;color:#99471b}
+.owner-service .key i {width:14px;height:15px;border-radius:4px}
+.owner-service .key .past {background:#f3f3f2;color:#514c49}
+.owner-service .key .peak {background:#ffede4;color:#b33b0a}
+.owner-service .key button:disabled {opacity:.55;cursor:default}
+.owner-service .key button:enabled:hover,.owner-service .key button[aria-pressed=true] {outline:1px solid currentColor}
+@media(prefers-reduced-motion:no-preference){
+  .owner-service .now:after {animation:service-pulse 2s infinite}
+}
+@media(prefers-reduced-motion:reduce){
+  .owner-service .plot button,.owner-service .key button {transition:none}
+}
+@keyframes service-pulse {0%{box-shadow:0 0 0 0 #63351d55}70%{box-shadow:0 0 0 8px #63351d00}}
+.owner-service .summary {margin-top:18px}
+.owner-service .days {display:flex; gap:10px; margin-top:18px}
+.owner-service .days div {flex:1; background:#faf8f5; border-radius:15px; padding:17px; line-height:1.6}
+.owner-service .days div:nth-child(2) {background:#80371f; color:white}
+.owner-service .days small {color:inherit; opacity:.85; margin-left:6px}
+.owner-service .days b {display:block; font-size:19px; margin-top:9px}
+.owner-service .days u {text-decoration:none; opacity:.4; margin:0 7px}
+.owner-service .slot {position:relative; display:grid; grid-template-columns:62px 1fr auto; gap:16px; padding:18px 9px 18px 0; border-bottom:1px solid #f1eee9}
+.owner-service .slot time {font-weight:bold; font-size:17px}
+.owner-service .slot span {padding-left:15px; position:relative}
+.owner-service .slot span:before {content:''; position:absolute; left:-6px; top:4px; width:8px; height:8px; background:#d4c7b8; border:3px solid white; border-radius:100%}
+.owner-service .slot span:after {content:''; position:absolute; left:0; top:19px; height:calc(100% + 20px); border-left:1px solid #e6dbce}
+.owner-service .slot:last-child span:after {display:none}
+.owner-service .slot small {display:block; margin-top:5px}
+.owner-service .slot:first-child span:before {background:#d95725; box-shadow:0 0 0 3px #ffe9d9}
+.owner-service .slot:first-child time, .owner-service .slot:first-child time small {color:#bc471e}
+.owner-service .slot:hover {background:#fffbf6}
+.owner-service .side .service-row {margin-bottom:9px}
+.owner-service .reset {width:100%; margin-top:16px; font-weight:bold; color:#984427}
+.owner-service .side h2 {margin-bottom:6px}
+.owner-service footer {margin-top:20px}
+.owner-service footer button {padding:8px}
+
+@media(max-width:950px){.owner-service .service-grid {grid-template-columns:1fr}
+.owner-service section {padding:0 5px; justify-content:center; text-align:center; font-size:12px}
+.owner-service svg {display:none}
+.owner-service aside {padding:16px}
+.owner-service em {font-size:27px}
+.owner-service .days div {padding:10px}
+.owner-service .days b {font-size:14px}
+.owner-service .days small {display:block; margin:0}
+.owner-service .days u {margin:0 3px}
+.owner-service header button {padding:8px}
+.owner-service h1 {font-size:23px}
+.owner-service .col span {font-size:11px}
+.owner-service footer {flex-wrap:wrap}
+.owner-service .plot {height:245px}
+.owner-service mark {padding:6px; font-size:12px}
+}
+
+
+.owner-service h1,.owner-service h2 {font-weight:700}
+.owner-service .service-grid > div {min-width:0}
+.owner-service .chart-scroll {overflow-x:auto;padding-inline:4px}
+.owner-service .col {min-width:30px}
+.owner-service .service-row,.owner-service .key {flex-wrap:wrap;row-gap:8px}
+.owner-service .slot span {overflow-wrap:anywhere;min-width:0}
+.owner-service .slot span:before {box-sizing:content-box}
+.owner-service button:focus-visible {outline:2px solid #984427}
+.owner-service .col[aria-pressed=true] {outline:2px solid #984427}
+.owner-service .days div {padding-inline:clamp(6px,1vw,17px)}
+.owner-service .days b {font-size:clamp(14px,1.55vw,19px)}
+.owner-service .days b span {white-space:nowrap}
+.owner-service section {word-break:keep-all}
+.owner-service .now b {white-space:nowrap}
+@media(max-width:510px){
+  .owner-service .days {gap:5px}
+  .owner-service .days b span {display:block}
+  .owner-service .days u {display:none}
+  .owner-service .slot {gap:6px;padding-right:0}
+  .owner-service .key {gap:5px;font-size:11px} .owner-service .key button {gap:3px;padding:8px 5px}
+  .owner-service h2 {font-size:17px}
+}
+@media(prefers-reduced-motion:no-preference){
+  .owner-service .col i {animation:service-grow .55s ease-out backwards;animation-delay:var(--delay)}
+  .owner-service .slot {animation:service-enter .32s backwards;animation-delay:var(--delay)}
+}
+@keyframes service-grow {from{transform:scaleY(0)}}
+@keyframes service-enter {from{opacity:0;transform:translateY(8px)}}
+
+.owner-service button.slot {width:100%;text-align:left}
+.owner-service dialog {margin:auto;width:min(420px,92vw);max-height:90dvh;overflow:auto;padding:24px;border-radius:22px;background:white;color:#302820;box-shadow:0 16px 60px #30282033}
+.owner-service dialog::backdrop {background:#30282066}
+.owner-service dialog dl {display:grid;grid-template-columns:auto 1fr;gap:16px 20px;margin:20px 0 6px;padding-top:18px;border-top:1px solid #eee5db;line-height:1.5}
+.owner-service dialog dt {color:#70645a}
+.owner-service dialog dd {overflow-wrap:anywhere;white-space:pre-wrap;font-weight:600}
+.owner-service dialog .reset {background:#80371f;color:white}
