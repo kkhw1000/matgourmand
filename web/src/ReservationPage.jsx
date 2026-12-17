@@ -1,3 +1,4 @@
+import ReservationMenuSummary from "./ReservationMenuSummary";
 import { useEffect, useRef, useState } from "react";
 import { apiRequest, authHeaders } from "./api";
 import ReservationDeposit, { formatEstimatedDeposit } from "./ReservationDeposit";
@@ -201,6 +202,7 @@ export default function ReservationPage({ reservationId, isComplete = false, dra
                   {details.customerName && <div><dt className="text-sm text-stone-500">예약자</dt><dd className="mt-2 font-semibold">{details.customerName}</dd></div>}
                   {!isDraftPage && <div><dt className="text-sm text-stone-500">신청 일시</dt><dd className="mt-2 font-semibold">{formatDateTime(reservation.createdAt)}</dd></div>}
                 </dl>
+                <ReservationMenuSummary menuItems={isDraftPage ? draft.menuItems : reservation.menuItems} />
                 <div className="border-t border-stone-100 pt-6">
                   <h3 className="text-sm font-semibold">요청 사항</h3>
                   <p className="mt-2 rounded-[1.4rem] bg-[#fbf6f0] p-4 text-sm leading-6 text-stone-700">{details.requestNote || "요청 사항이 없습니다."}</p>
@@ -210,6 +212,8 @@ export default function ReservationPage({ reservationId, isComplete = false, dra
               {isDraftPage ? (
                 <ReservationDeposit
                   key={reservationId}
+                  session={session}
+                  onSubmitted={id => navigate(`/reservations/${id}/complete`)}
                   draft={draft}
                   isPayment={isPayment}
                   isDemoComplete={isDemoComplete}

@@ -1,3 +1,7 @@
+import { isValidMenuPrice } from "./menuPrice.js";
+import { menuStatus } from "./menuData.js";
+import { reservationMode, reservationModes, snapshotMenu } from "./reservationMode.js";
+
 const storageKey = "matgourmand-demo-v1";
 
 const stores = [
@@ -18,7 +22,32 @@ const demoUsers = [
   { id: 2, email: "owner@example.com", name: "체험 점주", role: "OWNER" }
 ];
 const times = ["11:30", "12:00", "12:30", "17:30", "18:00", "18:30", "19:00", "19:30"];
+const weekdays = ["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY"];
+
+function storeTimes(store, date) {
+  if (!store.hours) return times;
+  const hours = store.hours[(new Date(date).getUTCDay() + 6) % 7];
+  if (!hours || hours.closed) return [];
+  const slots = [];
+  const [hour, minute] = hours.open.split(":").map(Number);
+  for (let start = hour * 60 + minute; start < 1440; start += 30) {
+    const time = String(Math.floor(start / 60)).padStart(2, "0") + ":" + String(start % 60).padStart(2, "0");
+    if (time >= hours.close) break;
+    if (!hours.breakStart || time < hours.breakStart || time >= hours.breakEnd) slots.push(time);
+  }
+  return slots;
+}
 const exampleStore = stores[0];
+const exampleMenu = [
+  { id: "demo-beef", category: "메인", name: "한우 솥밥", price: 28000, description: "숯불에 구운 한우와 쪽파를 올린 솥밥" },
+  { id: "demo-fish", category: "메인", name: "옥돔구이", price: 32000, description: "제주 옥돔을 바삭하게 구워 제철 나물과 내는 한 상" },
+  { id: "demo-abalone", category: "메인", name: "전복 솥밥", price: 26000, description: "전복 내장으로 지은 밥에 버터구이 전복을 얹은 솥밥", soldOut: true },
+  { id: "demo-pancake", category: "사이드", name: "해물파전", price: 18000, description: "새우와 오징어를 듬뿍 올린 쪽파전" },
+  { id: "demo-tofu", category: "사이드", name: "들기름 두부구이", price: 12000, description: "들기름에 구운 두부와 달래 간장" },
+  { id: "demo-plum", category: "음료", name: "매실 에이드", price: 6500, description: "직접 담근 매실청에 탄산수를 더한 음료" },
+  { id: "demo-tea", category: "음료", name: "오미자차", price: 5500, description: "찬물에 천천히 우려낸 새콤한 오미자차", visible: false },
+  { id: "demo-dessert", category: "기타", name: "약과 아이스크림", price: 7500, description: "우유 아이스크림에 수제 약과와 조청을 곁들인 디저트" }
+].map(item => ({ image: "", ...item, ...menuStatus(item) }));
 export const maxRejectionMessages = 5;
 const defaultRejectionMessages = [
   "죄송합니다. 해당 시간대에 빈 좌석이 없어 예약을 받기 어렵습니다.",
@@ -50,6 +79,19 @@ function loadState() {
   const saved = globalThis.localStorage?.getItem(storageKey);
   const state = saved ? JSON.parse(saved) : memoryState ?? { users: demoUsers.slice(), reservations: [] };
   let migrated = false;
+  if (!state.exampleMenuSeeded) {
+    const settings = state.storeSettings?.[exampleStore.id] ?? {};
+    const menu = settings.menu ?? [];
+    const additions = exampleMenu.filter(example => !menu.some(item =>
+      item.id === example.id || item.name.trim() === example.name
+    ));
+    state.storeSettings = {
+      ...state.storeSettings,
+      [exampleStore.id]: { ...settings, menu: [...menu, ...additions] }
+    };
+    state.exampleMenuSeeded = true;
+    migrated = true;
+  }
   state.reservations = state.reservations.map((item) => {
     if (!item.ownerExample || (item.storeId === exampleStore.id && item.customerPhone)) return item;
     migrated = true;
@@ -94,7 +136,7 @@ function sessionFor(user) {
 
 function availableTimes(store, date, partySize, reservations) {
   if (store.status !== "OPEN" || !Number.isInteger(partySize) || partySize < 1 || partySize > store.capacityPerSlot) return [];
-  return times.filter((time) => {
+  return storeTimes(store, date).filter((time) => {
     const slot = `${date}T${time}:00`;
     if (!(new Date(slot) > new Date())) return false;
     const seats = reservations.filter((item) => !item.ownerExample && item.storeId === store.id && item.reservationTime === slot &&
@@ -133,10 +175,11 @@ export async function apiRequest(path, { method = "GET", headers, body, signal }
     if (!user) throw new Error("데모 계정으로 로그인해 주세요.");
     if (role && user.role !== role) throw new Error("이 기능을 사용할 수 없는 계정입니다.");
   };
+  const withSettings = store => ({ ...store, ...state.storeSettings?.[store.id] });
   const findStore = (storeId) => {
     const store = stores.find((entry) => String(entry.id) === String(storeId));
     if (!store) throw new Error("식당을 찾을 수 없습니다.");
-    return store;
+    return withSettings(store);
   };
   const customerPhone = (customerId) => users.find((item) => item.id === customerId)?.phone || demoUsers.find((item) => item.id === customerId)?.phone || "";
 
@@ -158,11 +201,58 @@ export async function apiRequest(path, { method = "GET", headers, body, signal }
     }
   }
 
+  if (resource === "stores" && id && (!action || action === "profile" || action === "menu") && method === "PUT") {
+    requireUser("OWNER");
+    const store = findStore(id);
+    if (store.ownerId !== user.id) throw new Error("본인 매장만 수정할 수 있습니다.");
+    const { name, thumbnail, description, address, addressDetail, hours, menu, reservationMode: mode, capacityPerSlot } = JSON.parse(body);
+    if (name !== undefined && name !== store.name) throw new Error("매장명은 1:1 문의로만 변경할 수 있습니다.");
+    const settings = { ...state.storeSettings?.[id] };
+    if (action !== "menu") {
+      if (capacityPerSlot !== undefined) {
+        if (!Number.isSafeInteger(capacityPerSlot) || capacityPerSlot < 1) {
+          throw new Error("최대 수용 인원은 1명 이상의 정수로 입력해 주세요.");
+        }
+        settings.capacityPerSlot = capacityPerSlot;
+      }
+      if (mode !== undefined && !reservationModes.some(option => option.value === mode)) {
+        throw new Error("예약 방식을 확인해 주세요.");
+      }
+      settings.reservationMode = mode ?? reservationMode(store).value;
+      if (!address?.trim() || !Array.isArray(hours) || hours.length !== 7) {
+        throw new Error("주소 및 영업시간을 확인해 주세요.");
+      }
+      Object.assign(settings, {
+        thumbnail, description: description.trim(), address: address.trim(), addressDetail: addressDetail?.trim(), hours
+      });
+    }
+    if (action !== "profile") {
+      if (!Array.isArray(menu) || menu.some(item => !isValidMenuPrice(item.price))) {
+        throw new Error("메뉴 가격은 100원 이상, 10원 단위로 입력해 주세요.");
+      }
+      settings.menu = menu.map(item => ({
+        ...menuStatus(item),
+        id: item.id, name: item.name.trim(), price: Number(item.price), image: item.image,
+        description: (item.description ?? "").replace(/[\r\n]+/g, " ").trim()
+      }));
+    }
+    state.storeSettings = { ...state.storeSettings, [id]: settings };
+    try {
+      saveState(state);
+    } catch (error) {
+      if (error.name === "QuotaExceededError") throw new Error("저장 공간이 부족합니다. 사진 크기를 줄여 다시 시도해 주세요.");
+      throw error;
+    }
+    return withSettings(store);
+  }
+
   if (resource === "stores" && method === "GET") {
-    if (!id) return stores;
+    if (!id) return stores.map(withSettings);
     const store = findStore(id);
     if (!action) return store;
-    if (action === "business-hours") return [];
+    if (action === "business-hours") return (store.hours ?? []).map((day, index) => ({
+      ...day, dayOfWeek: weekdays[index], openTime: day.open, closeTime: day.close
+    }));
     if (action === "available-times") {
       return availableTimes(store, url.searchParams.get("date"), Number(url.searchParams.get("partySize")), reservations);
     }
@@ -179,8 +269,9 @@ export async function apiRequest(path, { method = "GET", headers, body, signal }
   if (resource === "reservations") {
     if (method === "POST" && !id) {
       requireUser("CUSTOMER");
-      const { storeId, reservationTime, partySize, requestNote } = JSON.parse(body);
+      const { storeId, reservationTime, partySize, requestNote, menuItems, reservationMode: mode } = JSON.parse(body);
       const store = findStore(storeId);
+      const selectedMenu = snapshotMenu(store, menuItems, mode);
       const [date, time] = reservationTime.split("T");
       if (!availableTimes(store, date, partySize, reservations).includes(time?.slice(0, 5))) {
         throw new Error("선택한 시간대의 잔여석이 부족합니다.");
@@ -188,6 +279,7 @@ export async function apiRequest(path, { method = "GET", headers, body, signal }
       const reservation = {
         id: reservations.reduce((maxId, item) => Math.max(maxId, item.id), 0) + 1, storeId: store.id, storeName: store.name,
         customerId: user.id, customerName: user.name, customerPhone: customerPhone(user.id), reservationTime, partySize, requestNote,
+        reservationMode: reservationMode(store).value, menuItems: selectedMenu,
         createdAt: new Date().toISOString(), status: "PENDING"
       };
       reservations.push(reservation);

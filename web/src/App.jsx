@@ -4,7 +4,7 @@ import AnimatedList from "./AnimatedList";
 import RubberSegment from "./RubberSegment";
 import RegionCombobox from "./RegionCombobox";
 import SiteHeader from "./SiteHeader";
-import { apiRequest } from "./api";
+import { apiRequest, authHeaders } from "./api";
 import { getReservationDraft } from "./reservationDraft";
 import { mapStore } from "./storeData";
 
@@ -14,6 +14,7 @@ const ReservationDialog = lazy(() => import("./ReservationDialog"));
 const ReservationPage = lazy(() => import("./ReservationPage"));
 const ReservationListPage = lazy(() => import("./ReservationListPage"));
 const OwnerHomePage = lazy(() => import("./OwnerHomePage"));
+const OwnerStoreSettings = lazy(() => import("./OwnerStoreSettings"));
 
 const priceRanges = [
   { key: "under-20000", label: "2만원 미만", min: 0, max: 20000 },
@@ -148,7 +149,7 @@ export default function App() {
     const returnTo = window.sessionStorage.getItem("matgourmand-return-to");
     window.sessionStorage.removeItem("matgourmand-return-to");
     if (auth.user?.role === "OWNER") {
-      navigate(returnTo === "/owner/dashboard" || returnTo === "/owner?tab=pending" ? returnTo : "/owner");
+      navigate(returnTo === "/owner/settings" || returnTo === "/owner/dashboard" || returnTo === "/owner?tab=pending" ? returnTo : "/owner");
     } else {
       navigate(!returnTo || returnTo === "/owner" || returnTo.startsWith("/owner/") ? "/" : returnTo);
     }
@@ -168,7 +169,8 @@ export default function App() {
   const reservationDraftPage = ["/reservations/preview", "/reservations/payment", "/reservations/payment/demo-complete"].includes(pathname);
   const legacyOwnerRoute = pathname === "/owner/reservations";
   const ownerDashboard = pathname === "/owner/dashboard";
-  const ownerHome = pathname === "/owner" || legacyOwnerRoute || ownerDashboard;
+  const ownerSettings = pathname === "/owner/settings";
+  const ownerHome = pathname === "/owner" || legacyOwnerRoute || ownerDashboard || ownerSettings;
   const ownerHomeForbidden = ownerHome && Boolean(session) && !isOwner;
   const loginRequired = !session && (reservationPage || reservationDraftPage || ownerHome || Boolean(requestedStoreId));
 
@@ -206,7 +208,7 @@ export default function App() {
 
   const header = (
     <>
-      <SiteHeader navigate={navigate} session={session} onLogout={handleLogout} ownerSection={ownerHome && isOwner ? (ownerDashboard ? "dashboard" : "reservations") : undefined} />
+      <SiteHeader navigate={navigate} session={session} onLogout={handleLogout} ownerSection={ownerHome && isOwner ? (ownerSettings ? "settings" : ownerDashboard ? "dashboard" : "reservations") : undefined} />
       {pendingReservationPath && (
         <dialog ref={loginDialogRef} onClose={() => setPendingReservationPath(null)} aria-labelledby="reservation-login-title" className="m-auto w-[calc(100%-2rem)] max-w-sm rounded-3xl bg-white p-6 text-stone-900 shadow-xl backdrop:bg-stone-950/50">
           <h2 id="reservation-login-title" className="text-xl font-semibold">예약하려면 로그인이 필요해요</h2>
@@ -268,6 +270,30 @@ export default function App() {
 
   if (route === "/reservations") {
     return renderPage(<ReservationListPage session={session} navigate={navigate} header={header} />);
+  }
+
+  if (ownerSettings && isOwner) {
+    const store = ownedStores[0];
+    async function saveSettings(draft, section) {
+      const { thumbnail, description, address, addressDetail, hours, menu, reservationMode, capacityPerSlot } = draft;
+      const changes = section === "menu" ? { menu } : { thumbnail, description, address, addressDetail, hours, reservationMode, capacityPerSlot };
+      const saved = await apiRequest(`/api/stores/${store.id}/${section}`, {
+        method: "PUT", headers: authHeaders(session), body: JSON.stringify(changes)
+      });
+      setStoreRecords(records => records.map(record => record.id === saved.id ? saved : record));
+      return saved;
+    }
+    return renderPage(
+      <div className="min-h-screen bg-[#fffaf6] text-stone-900">
+        <div className="mx-auto max-w-6xl px-4 pb-14 pt-5 sm:px-6 lg:px-8">
+          {header}
+          {storesLoading ? <p className="mt-6" role="status">매장 정보를 불러오는 중입니다…</p>
+            : storesError ? <div className="mt-6" role="alert">{storesError} <button onClick={() => setStoresReloadKey(key => key + 1)}>다시 시도</button></div>
+            : store ? <OwnerStoreSettings key={store.id} store={store} session={session} onSave={saveSettings} />
+            : <p className="mt-6">등록된 매장이 없습니다.</p>}
+        </div>
+      </div>
+    );
   }
 
   if (ownerHome && isOwner) {
@@ -593,7 +619,7 @@ function HomePage({ navigate, header, initialStoreId, signedIn, requestReservati
                         aria-label={`${store.name} 상세 보기`}
                         className="discovery-store-link group/store"
                       >
-                        <div aria-hidden="true" className={`discovery-store-image ${store.thumbnail}`} />
+                        <div aria-hidden="true" className={`discovery-store-image ${store.thumbnail}`}>{store.cover && <img className="size-full object-cover" src={store.cover} alt="" />}</div>
                         <div className="min-w-0">
                           <h3 className="break-words text-base font-bold leading-tight sm:text-lg">{store.name}</h3>
                           <p className="mt-1 flex flex-wrap gap-x-2 text-sm text-stone-600">

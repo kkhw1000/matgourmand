@@ -70,7 +70,7 @@ export default function OwnerReservationDialog({ dialog, messages, busy, error, 
           {drafts.map((draft, index) => (
             <div key={draft.id} className="rounded-xl border border-stone-200 p-3">
               <label className="block text-sm font-semibold">문구 {index + 1}
-                <textarea className={field} rows={2} value={draft.text} disabled={busy} onChange={(event) => setDrafts((items) => items.map((item) => item.id === draft.id ? { ...item, text: event.target.value } : item))} />
+                <textarea className="owner-textarea mt-2 text-sm" rows={2} value={draft.text} disabled={busy} onChange={(event) => setDrafts((items) => items.map((item) => item.id === draft.id ? { ...item, text: event.target.value } : item))} />
               </label>
               <button type="button" aria-label={`문구 ${index + 1} 삭제`} disabled={busy} onClick={() => setDrafts((items) => items.filter((item) => item.id !== draft.id))} className="mt-1 px-2 py-1 text-sm text-[#a94444] focus-visible:outline-2 focus-visible:outline-[#a94444]">삭제</button>
             </div>
@@ -91,7 +91,7 @@ export default function OwnerReservationDialog({ dialog, messages, busy, error, 
           </label>
           {selection === "custom" ? (
             <label className="mt-3 block text-sm font-semibold">직접 작성할 문구
-              <textarea className={field} rows={3} value={customMessage} disabled={busy} onChange={(event) => setCustomMessage(event.target.value)} />
+              <textarea className="owner-textarea mt-2 text-sm" rows={3} value={customMessage} disabled={busy} onChange={(event) => setCustomMessage(event.target.value)} />
             </label>
           ) : <p className="mt-3 whitespace-pre-wrap break-words rounded-xl bg-stone-50 p-3 text-sm leading-6 text-stone-700">{selectedMessage}</p>}
         </div>
