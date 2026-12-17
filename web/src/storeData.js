@@ -1,3 +1,6 @@
+import { publicMenu } from "./menuData.js";
+import { reservationMode } from "./reservationMode.js";
+
 const backgrounds = [
   "bg-[linear-gradient(135deg,#f7d6c2_0%,#df8f67_100%)]",
   "bg-[linear-gradient(135deg,#ead8d1_0%,#c9733c_100%)]",
@@ -9,7 +12,11 @@ export function mapStore(store, index = 0) {
   return {
     id: String(store.id),
     name: store.name,
-    address: store.address,
+    address: [store.address, store.addressDetail].filter(Boolean).join(" "),
+    cover: store.thumbnail,
+    menu: publicMenu(store.menu ?? []),
+    reservationMode: reservationMode(store).value,
+    capacityPerSlot: store.capacityPerSlot,
     phone: store.phone,
     region: store.region || "",
     theme: store.theme || "",

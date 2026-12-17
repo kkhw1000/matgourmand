@@ -43,9 +43,8 @@ export default function OwnerHomePage({ stores, session, loading, error, retry, 
   const [reservationsLoading, setReservationsLoading] = useState(true);
   const [reservationsError, setReservationsError] = useState("");
   const [reloadReservations, setReloadReservations] = useState(0);
-  const [notice, setNotice] = useState("");
   const prefersReducedMotion = useReducedMotion();
-  const { busyId, actionError, dialog, messages, openDialog, closeDialog, updateReservation, loadMessageDialog, saveMessages } = useOwnerReservationActions(session, setReservations);
+  const { busyId, actionError, dialog, messages, openDialog, closeDialog, updateReservation, loadMessageDialog } = useOwnerReservationActions(session, setReservations);
   const openerRef = useRef(null);
   const headingRef = useRef(null);
   const scrollOnPageChangeRef = useRef(false);
@@ -182,6 +181,7 @@ export default function OwnerHomePage({ stores, session, loading, error, retry, 
         <main ref={mainRef} tabIndex={-1} className="mt-5 outline-none">
           {dashboard ? (
             <OwnerDashboard
+              weeklyHours={stores[0]?.hours}
               capacity={stores[0]?.capacityPerSlot ?? null}
               reservations={reservations}
               loading={isLoadingReservations}
@@ -195,11 +195,7 @@ export default function OwnerHomePage({ stores, session, loading, error, retry, 
               <h1 className="font-['Cormorant_Garamond'] text-4xl font-semibold sm:text-5xl">점주 홈</h1>
               <p className="mt-3 text-sm leading-6 text-stone-700">들어온 예약을 상태별로 확인하세요.</p>
             </div>
-            <button type="button" aria-haspopup="dialog" disabled={busyId !== null} onClick={(event) => { openerRef.current = event.currentTarget; setNotice(""); loadMessageDialog("templates"); }} className="shrink-0 rounded-full bg-[#a94444] px-6 py-3 text-sm font-semibold text-white hover:bg-[#903939] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a94444] disabled:opacity-60">
-              {busyId === "templates" && !dialog ? "문구 불러오는 중…" : "거절 안내 문구 관리"}
-            </button>
           </section>
-          {notice && <p role="status" className="mt-3 text-sm font-semibold text-emerald-800">{notice}</p>}
           {!dialog && actionError && <p role="alert" className="mt-3 text-sm text-red-800">{actionError}</p>}
 
           <section aria-labelledby="owner-reservation-overview-title" className="mt-7">
@@ -317,7 +313,6 @@ export default function OwnerHomePage({ stores, session, loading, error, retry, 
           onConfirm={() => updateReservation(dialog.reservation, "confirm")}
           onSelectRejection={() => loadMessageDialog("reject", dialog.reservation)}
           onReject={(message) => updateReservation(dialog.reservation, "reject", message)}
-          onSave={(drafts) => saveMessages(drafts, () => { setNotice("거절 안내 문구를 저장했어요."); restoreDialogFocus(); })}
         />
       )}
     </div>

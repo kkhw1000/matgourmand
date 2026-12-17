@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import FadeContent from "./FadeContent";
+import MenuThumbnail from "./MenuThumbnail";
+import { reservationMode } from "./reservationMode";
 import StoreNavigationButton from "./StoreNavigationButton";
 import { apiRequest } from "./api";
 
@@ -10,6 +12,40 @@ const weekdays = {
 };
 const cardClass = "rounded-[1.4rem] border border-[#ebdfd5] bg-[#fffdfb] p-5 sm:p-6";
 const headingClass = "text-xl font-bold tracking-tight";
+
+function StoreMenu({ items }) {
+  const [category, setCategory] = useState("전체");
+  const categories = ["전체", ...new Set(items.map(item => item.category))];
+  const filtered = category === "전체" ? items : items.filter(item => item.category === category);
+  if (!items.length) return <p className="mt-2 text-sm text-[#695951]">공개된 메뉴 정보가 없어요.</p>;
+
+  return <>
+    {categories.length > 2 && <div role="group" aria-label="메뉴 카테고리" className="mt-4 flex flex-wrap gap-2">
+      {categories.map(name => (
+        <button key={name} type="button" aria-pressed={category === name} onClick={() => setCategory(name)}
+          className="rounded-full border border-[#ebdfd5] bg-white px-4 py-2 text-sm font-semibold text-stone-700 aria-pressed:border-[#993f3b] aria-pressed:bg-[#993f3b] aria-pressed:text-white">
+          {name}
+        </button>
+      ))}
+    </div>}
+    <ul className="mt-3 divide-y divide-stone-200">
+      {filtered.map(item => (
+        <li className="flex items-center gap-3 py-4" key={item.id}>
+          <MenuThumbnail item={item} />
+          <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+            <div className="flex flex-wrap items-center gap-2">
+              <h3 className="font-bold">{item.name}</h3>
+              <span className="text-xs text-stone-500">{item.category}</span>
+              {item.soldOut && <span className="rounded-full bg-stone-700 px-2 py-1 text-xs font-bold text-white">품절</span>}
+            </div>
+            {item.description && <p className="mt-1 text-sm text-[#695951]">{item.description}</p>}
+            <p className="mt-1 font-semibold">{item.price.toLocaleString("ko-KR")}원</p>
+          </div>
+        </li>
+      ))}
+    </ul>
+  </>;
+}
 
 function BusinessHours({ detailPath }) {
   const [hours, setHours] = useState(null);
@@ -34,10 +70,11 @@ function BusinessHours({ detailPath }) {
   if (hours === null) return <p role="status">영업시간을 불러오는 중이에요.</p>;
   if (!hours.length) return <p>등록된 영업시간이 없어요.</p>;
 
-  return <ul className="grid gap-1">{hours.map(({ dayOfWeek, closed, openTime, closeTime }) => (
+  return <ul className="grid gap-1">{hours.map(({ dayOfWeek, closed, openTime, closeTime, breakStart, breakEnd }) => (
     <li className="flex flex-wrap gap-x-3" key={dayOfWeek}>
       <span className="font-semibold">{weekdays[dayOfWeek] ?? dayOfWeek}</span>
       <span>{closed ? "휴무" : `${openTime.slice(0, 5)}–${closeTime.slice(0, 5)}`}</span>
+      {!closed && breakStart && <span>휴게 {breakStart}–{breakEnd}</span>}
     </li>
   ))}</ul>;
 }
@@ -79,6 +116,7 @@ export default function StoreOverview({ store, detailPath, requestReservation, n
             <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_left,rgba(255,251,240,0.75),transparent_65%)]" />
             <div className="absolute -right-12 -bottom-32 size-80 rounded-full border border-white/45 sm:right-10" />
             <div className="absolute -right-32 -bottom-44 size-112 rounded-full border border-white/45 sm:-right-5" />
+            {store.cover && <img className="absolute inset-0 size-full object-cover" src={store.cover} alt="" />}
           </div>
 
           <div className="mt-5 grid items-start gap-6 lg:mt-7 lg:grid-cols-[minmax(0,1fr)_310px] lg:gap-8">
@@ -123,7 +161,7 @@ export default function StoreOverview({ store, detailPath, requestReservation, n
                     </div>}
                     {index === 1 && <section className={cardClass}>
                       <h2 className={headingClass}>메뉴</h2>
-                      <p className="mt-2 text-sm text-[#695951]">공개된 메뉴 정보가 없어요.</p>
+                      <StoreMenu items={store.menu} />
                     </section>}
                     {index === 2 && <section className={cardClass}>
                       <h2 className={headingClass}>방문 리뷰</h2>
@@ -136,9 +174,9 @@ export default function StoreOverview({ store, detailPath, requestReservation, n
 
             <aside aria-label="예약" className="fixed inset-x-0 bottom-0 z-30 flex items-center gap-3 rounded-t-2xl border border-[#ebdfd5] bg-[#fffaf5] px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-sm lg:sticky lg:top-5 lg:block lg:rounded-[1.4rem] lg:p-6">
               <div className="min-w-0">
-                <h2 className="text-sm font-bold lg:text-xl">예약 시간 확인</h2>
+                <h2 className="text-sm font-bold lg:text-xl">{reservationMode(store).label}</h2>
                 <p className="mt-1 text-xs leading-relaxed text-[#695951] lg:text-sm">
-                  {store.availableNow ? "날짜와 인원수를 선택하면 남은 시간대를 확인할 수 있어요." : "현재 예약을 받지 않는 식당이에요."}
+                  {store.availableNow ? reservationMode(store).description : "현재 예약을 받지 않는 식당이에요."}
                 </p>
               </div>
               <button type="button" disabled={!store.availableNow} onClick={() => requestReservation(`${detailPath}/reserve`)}

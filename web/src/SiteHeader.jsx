@@ -1,6 +1,7 @@
 const ownerSections = [
   { id: "reservations", label: "예약 관리", href: "#/owner" },
   { id: "dashboard", label: "운영 대시보드", href: "#/owner/dashboard" },
+  { id: "settings", label: "매장 설정", href: "#/owner/settings" },
 ];
 
 export default function SiteHeader({ navigate, session, onLogout, ownerSection }) {

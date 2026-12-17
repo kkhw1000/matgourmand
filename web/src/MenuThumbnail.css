@@ -1,0 +1,31 @@
+.menu-thumbnail {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 84px;
+  height: 80px;
+  border-radius: 12px;
+  overflow: hidden;
+  background: #faede0;
+  color: #a76840;
+}
+.menu-thumbnail[data-category="음료"] { background: #e7f1e9; color: #4e765a; }
+.menu-thumbnail[data-category="사이드"] { background: #f7eed5; color: #916c2e; }
+.menu-thumbnail[data-category="기타"] { background: #f5e7ea; color: #a25b6e; }
+.menu-thumbnail > img { width: 100%; height: 100%; object-fit: cover; position: absolute; }
+.menu-thumbnail[data-category] > svg { width: 35px; height: 35px; }
+.menu-thumbnail:has(.menu-ribbon) > :is(img,svg) { filter: grayscale(.7) brightness(.88); }
+.menu-thumbnail .menu-ribbon {
+  position: absolute;
+  width: 150%;
+  padding: 6px 0;
+  transform: rotate(-18deg);
+  background: #a33131;
+  color: white;
+  box-shadow: 0 2px 5px #46141335;
+  font: 800 11px/1.1 Arial,sans-serif;
+  text-align: center;
+  letter-spacing: .7px;
+  white-space: nowrap;
+}

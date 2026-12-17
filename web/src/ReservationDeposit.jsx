@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import "./ReservationDeposit.css";
+import { apiRequest, authHeaders } from "./api";
+import { snapshotMenu } from "./reservationMode";
 
 const estimatedDepositPerPerson = 10_000;
 const formatPrice = (won) => `${won.toLocaleString("ko-KR")}원`;
@@ -7,13 +9,49 @@ export const formatEstimatedDeposit = (partySize) => formatPrice(estimatedDeposi
 const checkoutEndpoint = import.meta.env.VITE_RESERVATION_CHECKOUT_ENDPOINT?.trim();
 const primaryButton = "mt-3 w-full rounded-full bg-stone-900 px-5 py-3 text-sm font-semibold text-white hover:bg-stone-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#bf4f4f] disabled:cursor-not-allowed disabled:opacity-60";
 
-export default function ReservationDeposit({ draft, isPayment, isDemoComplete, onDemoComplete, onContinue, onEdit }) {
+export default function ReservationDeposit({ draft, session, onSubmitted, isPayment, isDemoComplete, onDemoComplete, onContinue, onEdit }) {
   const requestRef = useRef(null);
   const [connecting, setConnecting] = useState(false);
   const [error, setError] = useState("");
   const estimatedAmount = formatEstimatedDeposit(draft.partySize);
 
   useEffect(() => () => requestRef.current?.abort(), []);
+
+  const requestBody = {
+    storeId: Number(draft.storeId),
+    reservationTime: `${draft.date}T${draft.time}:00`,
+    partySize: draft.partySize,
+    requestNote: draft.requestNote,
+    reservationMode: draft.reservationMode ?? "SEAT_ONLY",
+    menuItems: draft.menuItems ?? []
+  };
+
+  async function submitDemo() {
+    if (connecting) return;
+    setConnecting(true);
+    setError("");
+    try {
+      const result = await apiRequest("/api/reservations", {
+        method: "POST", headers: authHeaders(session), body: JSON.stringify(requestBody)
+      });
+      window.sessionStorage.removeItem("matgourmand-reservation-draft");
+      onSubmitted(result.id);
+    } catch (err) {
+      setError(err.message);
+      setConnecting(false);
+    }
+  }
+
+  async function validateAndContinue(next) {
+    setError("");
+    try {
+      const store = await apiRequest(`/api/stores/${requestBody.storeId}`);
+      snapshotMenu(store, requestBody.menuItems, requestBody.reservationMode);
+      next();
+    } catch (err) {
+      setError(err.message);
+    }
+  }
 
   const openCheckout = async () => {
     if (!checkoutEndpoint || requestRef.current) return;
@@ -31,12 +69,7 @@ export default function ReservationDeposit({ draft, isPayment, isDemoComplete, o
         credentials: "same-origin",
         redirect: "error",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          storeId: Number(draft.storeId),
-          reservationTime: `${draft.date}T${draft.time}:00`,
-          partySize: draft.partySize,
-          requestNote: draft.requestNote
-        }),
+        body: JSON.stringify(requestBody),
         signal: request.signal
       });
       if (!response.ok) throw new Error("checkout request failed");
@@ -97,7 +130,7 @@ export default function ReservationDeposit({ draft, isPayment, isDemoComplete, o
               {checkoutEndpoint ? (
                 <>
                   <p className="mt-2 text-sm leading-6 text-stone-600">결제 서비스에서 결제 수단과 최종 금액을 확인할 수 있어요.</p>
-                  <button type="button" onClick={openCheckout} disabled={connecting} className={primaryButton}>
+                  <button type="button" onClick={() => validateAndContinue(openCheckout)} disabled={connecting} className={primaryButton}>
                     {connecting ? "결제 페이지 연결 중..." : "결제 서비스 열기"}
                   </button>
                 </>
@@ -108,12 +141,20 @@ export default function ReservationDeposit({ draft, isPayment, isDemoComplete, o
                     <li className="rounded-xl border border-stone-200 px-3 py-2.5">간편결제</li>
                   </ul>
                   <p className="mt-3 text-sm leading-6 text-stone-600">실제 결제 없이 완료 화면을 체험할 수 있어요.</p>
-                  <button type="button" onClick={onDemoComplete} className={primaryButton}>체험 결제 완료하기</button>
+                  <button type="button" onClick={() => validateAndContinue(onDemoComplete)} className={primaryButton}>체험 결제 완료하기</button>
                 </>
               )}
-              {error && <p role="alert" className="mt-3 rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}
             </>
           )}
+          {isDemoComplete && !checkoutEndpoint && session?.user?.role === "CUSTOMER" && (
+            <button type="button" className={primaryButton} disabled={connecting} onClick={submitDemo}>
+              {connecting ? "접수 중…" : "데모 예약 접수"}
+            </button>
+          )}
+          {error && <>
+            <p role="alert" className="mt-3 rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>
+            <button type="button" className="mt-3 text-sm underline" onClick={onEdit}>예약 내용 수정하기</button>
+          </>}
         </div>
       </aside>
     );
@@ -129,7 +170,8 @@ export default function ReservationDeposit({ draft, isPayment, isDemoComplete, o
           예약 신청하기를 누르면 예약금 결제 화면으로 이동해요.
         </p>
         <button type="button" onClick={onEdit} className="mt-5 w-full rounded-full bg-[#dd6b6b] px-5 py-3 text-sm font-semibold text-white hover:bg-[#c85858] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#bf4f4f]">예약 내용 수정하기</button>
-        <button type="button" onClick={onContinue} className={primaryButton}>예약 신청하기</button>
+        {error && <p role="alert" className="mt-3 text-sm text-red-700">{error}</p>}
+        <button type="button" onClick={() => validateAndContinue(onContinue)} className={primaryButton}>예약 신청하기</button>
       </div>
     </aside>
   );
