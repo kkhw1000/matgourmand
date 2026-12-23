@@ -21,6 +21,7 @@ export default function ReservationDeposit({ draft, session, onSubmitted, isPaym
     storeId: Number(draft.storeId),
     reservationTime: `${draft.date}T${draft.time}:00`,
     partySize: draft.partySize,
+    durationMinutes: draft.durationMinutes ?? 120,
     requestNote: draft.requestNote,
     reservationMode: draft.reservationMode ?? "SEAT_ONLY",
     menuItems: draft.menuItems ?? []
@@ -46,7 +47,12 @@ export default function ReservationDeposit({ draft, session, onSubmitted, isPaym
     setError("");
     try {
       const store = await apiRequest(`/api/stores/${requestBody.storeId}`);
+      if ((store.durationMinutes ?? 120) !== requestBody.durationMinutes) {
+        throw new Error("매장의 테이블 이용 시간이 변경되었습니다. 예약 내용을 수정해 주세요.");
+      }
       snapshotMenu(store, requestBody.menuItems, requestBody.reservationMode);
+      const times = await apiRequest(`/api/stores/${requestBody.storeId}/available-times?date=${draft.date}&partySize=${draft.partySize}`);
+      if (!times.includes(draft.time)) throw new Error("선택한 시간에 배정할 수 있는 테이블이 없습니다. 예약 내용을 수정해 주세요.");
       next();
     } catch (err) {
       setError(err.message);
@@ -148,7 +154,7 @@ export default function ReservationDeposit({ draft, session, onSubmitted, isPaym
           )}
           {isDemoComplete && !checkoutEndpoint && session?.user?.role === "CUSTOMER" && (
             <button type="button" className={primaryButton} disabled={connecting} onClick={submitDemo}>
-              {connecting ? "접수 중…" : "데모 예약 접수"}
+              {connecting ? "확정 중…" : "데모 예약 확정"}
             </button>
           )}
           {error && <>
@@ -167,11 +173,11 @@ export default function ReservationDeposit({ draft, session, onSubmitted, isPaym
         <p className="mt-2 text-3xl font-semibold tabular-nums">{estimatedAmount}</p>
         <p className="mt-2 text-sm text-stone-600">1인 {formatPrice(estimatedDepositPerPerson)} × {draft.partySize}명 기준</p>
         <p className="mt-4 border-t border-stone-100 pt-4 text-sm leading-6 text-stone-600">
-          예약 신청하기를 누르면 예약금 결제 화면으로 이동해요.
+          {draft.autoAssignSeats !== false ? "예약 확정 시 인원에 맞는 가장 작은 빈 테이블을 자동 배정합니다." : "예약 확정 후 매장에서 테이블을 직접 배정합니다."}
         </p>
         <button type="button" onClick={onEdit} className="mt-5 w-full rounded-full bg-[#dd6b6b] px-5 py-3 text-sm font-semibold text-white hover:bg-[#c85858] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#bf4f4f]">예약 내용 수정하기</button>
         {error && <p role="alert" className="mt-3 text-sm text-red-700">{error}</p>}
-        <button type="button" onClick={() => validateAndContinue(onContinue)} className={primaryButton}>예약 신청하기</button>
+        <button type="button" onClick={() => validateAndContinue(onContinue)} className={primaryButton}>예약금 결제로 이동</button>
       </div>
     </aside>
   );

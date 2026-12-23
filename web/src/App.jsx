@@ -14,6 +14,7 @@ const ReservationDialog = lazy(() => import("./ReservationDialog"));
 const ReservationPage = lazy(() => import("./ReservationPage"));
 const ReservationListPage = lazy(() => import("./ReservationListPage"));
 const OwnerHomePage = lazy(() => import("./OwnerHomePage"));
+const OwnerTables = lazy(() => import("./OwnerTables"));
 const OwnerStoreSettings = lazy(() => import("./OwnerStoreSettings"));
 
 const priceRanges = [
@@ -149,7 +150,7 @@ export default function App() {
     const returnTo = window.sessionStorage.getItem("matgourmand-return-to");
     window.sessionStorage.removeItem("matgourmand-return-to");
     if (auth.user?.role === "OWNER") {
-      navigate(returnTo === "/owner/settings" || returnTo === "/owner/dashboard" || returnTo === "/owner?tab=pending" ? returnTo : "/owner");
+      navigate(returnTo === "/owner/tables" || returnTo === "/owner/settings" || returnTo === "/owner/dashboard" ? returnTo : "/owner");
     } else {
       navigate(!returnTo || returnTo === "/owner" || returnTo.startsWith("/owner/") ? "/" : returnTo);
     }
@@ -169,8 +170,9 @@ export default function App() {
   const reservationDraftPage = ["/reservations/preview", "/reservations/payment", "/reservations/payment/demo-complete"].includes(pathname);
   const legacyOwnerRoute = pathname === "/owner/reservations";
   const ownerDashboard = pathname === "/owner/dashboard";
+  const ownerTables = pathname === "/owner/tables";
   const ownerSettings = pathname === "/owner/settings";
-  const ownerHome = pathname === "/owner" || legacyOwnerRoute || ownerDashboard || ownerSettings;
+  const ownerHome = pathname === "/owner" || legacyOwnerRoute || ownerDashboard || ownerSettings || ownerTables;
   const ownerHomeForbidden = ownerHome && Boolean(session) && !isOwner;
   const loginRequired = !session && (reservationPage || reservationDraftPage || ownerHome || Boolean(requestedStoreId));
 
@@ -208,7 +210,7 @@ export default function App() {
 
   const header = (
     <>
-      <SiteHeader navigate={navigate} session={session} onLogout={handleLogout} ownerSection={ownerHome && isOwner ? (ownerSettings ? "settings" : ownerDashboard ? "dashboard" : "reservations") : undefined} />
+      <SiteHeader navigate={navigate} session={session} onLogout={handleLogout} ownerSection={ownerHome && isOwner ? (ownerTables ? "tables" : ownerSettings ? "settings" : ownerDashboard ? "dashboard" : "reservations") : undefined} />
       {pendingReservationPath && (
         <dialog ref={loginDialogRef} onClose={() => setPendingReservationPath(null)} aria-labelledby="reservation-login-title" className="m-auto w-[calc(100%-2rem)] max-w-sm rounded-3xl bg-white p-6 text-stone-900 shadow-xl backdrop:bg-stone-950/50">
           <h2 id="reservation-login-title" className="text-xl font-semibold">예약하려면 로그인이 필요해요</h2>
@@ -272,11 +274,11 @@ export default function App() {
     return renderPage(<ReservationListPage session={session} navigate={navigate} header={header} />);
   }
 
-  if (ownerSettings && isOwner) {
+  if ((ownerSettings || ownerTables) && isOwner) {
     const store = ownedStores[0];
     async function saveSettings(draft, section) {
-      const { thumbnail, description, address, addressDetail, hours, menu, reservationMode, capacityPerSlot } = draft;
-      const changes = section === "menu" ? { menu } : { thumbnail, description, address, addressDetail, hours, reservationMode, capacityPerSlot };
+      const { thumbnail, description, address, addressDetail, hours, menu, reservationMode, autoAssignSeats } = draft;
+      const changes = section === "tables" ? draft : section === "menu" ? { menu } : { thumbnail, description, address, addressDetail, hours, reservationMode, autoAssignSeats };
       const saved = await apiRequest(`/api/stores/${store.id}/${section}`, {
         method: "PUT", headers: authHeaders(session), body: JSON.stringify(changes)
       });
@@ -289,7 +291,8 @@ export default function App() {
           {header}
           {storesLoading ? <p className="mt-6" role="status">매장 정보를 불러오는 중입니다…</p>
             : storesError ? <div className="mt-6" role="alert">{storesError} <button onClick={() => setStoresReloadKey(key => key + 1)}>다시 시도</button></div>
-            : store ? <OwnerStoreSettings key={store.id} store={store} session={session} onSave={saveSettings} />
+            : store && ownerTables ? <OwnerTables key={store.id} store={store} onSave={saveSettings} />
+            : store ? <OwnerStoreSettings key={store.id} store={store} onSave={saveSettings} />
             : <p className="mt-6">등록된 매장이 없습니다.</p>}
         </div>
       </div>
@@ -306,7 +309,6 @@ export default function App() {
       retry={() => setStoresReloadKey((key) => key + 1)}
       header={header}
       dashboard={ownerDashboard}
-      pendingOnly={searchParams.get("tab") === "pending"}
     />);
   }
 

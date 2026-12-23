@@ -27,8 +27,6 @@
 .owner-settings input:not([type=checkbox],[type=file]) {display:block;width:100%;min-width:0;font-weight:400;padding:8px 12px;border:1px solid #d7d1cd;border-radius:9px;background:white}
 .owner-settings label:not(.os-name) :is(input:not([type=checkbox]),textarea) {margin-top:6px}
 .owner-settings .os-name {display:flex;white-space:nowrap;gap:24px}
-.owner-settings .os-capacity {display:grid;grid-template-columns:minmax(0,9rem) auto;align-items:center;gap:9px;margin-bottom:6px}
-.owner-settings .os-capacity input[aria-invalid=true] {border-color:#aa3e3e}
 .owner-settings .os-name input[readonly] {background:#f8f7f6;color:#595350}
 .owner-settings textarea {height:124px}
 
@@ -41,11 +39,14 @@
 .owner-settings .os-hours>div {display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px;padding:8px 0;font-variant-numeric:tabular-nums}
 .owner-settings .os-hours b {width:20%}
 .owner-settings .os-hours small {margin-left:auto}
-.owner-settings .os-day {border-bottom:1px solid #eee6e0;padding:12px 0}
+.owner-settings .os-day {border:1px solid #eee6e0;padding:14px;border-radius:16px;margin-block:10px;container-type:inline-size}
 .owner-settings .os-day label {margin:0;font-size:14px;gap:6px;cursor:pointer}
 .owner-settings input[type=checkbox] {accent-color:#ad4040;width:17px;height:17px}
-.owner-settings .os-time {display:grid;grid-template-columns:1fr 1fr auto 1fr;align-items:center;gap:6px;margin-top:10px}
-.owner-settings .os-time input[type=time] {padding:6px}
+.owner-settings .os-time {display:grid;grid-template-columns:minmax(114px,1fr) 1fr auto 1fr;align-items:center;gap:8px;margin-top:10px;font-size:14px}
+@container (max-width:360px) {
+  .owner-settings .os-time {grid-template-columns:1fr auto 1fr}
+  .owner-settings .os-time>:first-child {grid-column:1/-1}
+}
 .owner-settings .os-menu {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(295px,100%),1fr));gap:12px;margin-top:16px}
 .owner-settings .os-menu>div {display:flex;align-items:center;gap:12px;padding:9px;border:1px solid #e4dcd7;border-radius:13px}
 .owner-settings .os-menu .menu-thumbnail {width:36%;max-width:150px;height:105px;object-fit:cover;border-radius:10px}
@@ -98,6 +99,9 @@
 .owner-settings .os-track::before {content:"";display:block;width:16px;height:16px;border-radius:50%;background:white;box-shadow:0 1px 3px #0002}
 .owner-settings [aria-checked=true] .os-track {background:#168451}
 .owner-settings [aria-checked=true] .os-track::before {transform:translateX(16px)}
+.owner-settings .os-assignment-toggle[aria-checked=true] {color:#176840}
+.owner-settings .os-assignment-toggle {min-width:100px}
+.owner-settings section:has(.os-assignment-toggle)>small {display:block;margin-top:8px;line-height:1.6}
 @media(max-width:760px) {
   .owner-settings .os-manage>div {flex-wrap:wrap;gap:10px;padding:10px}
   .owner-settings .os-manage .menu-thumbnail {width:76px;height:76px}

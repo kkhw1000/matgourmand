@@ -1,3 +1,4 @@
+import { tableLabel, formatReservationVisit } from "./OwnerReservationDetails";
 import "./OwnerService.css";
 import ReservationMenuSummary from "./ReservationMenuSummary";
 import { useEffect, useRef, useState } from "react";
@@ -82,7 +83,7 @@ export default function OwnerDashboard({ reservations, loading, error, retry, ha
                   {peak > 0 && <mark><Flame/> 피크타임 {peakHours.join(" · ")} · {peak}명</mark>}
                 </div>
                 {closed ? <p className="closed-day">오늘은 정기 휴무일입니다.</p> : <>
-                <p>막대 높이는 방문 인원, 숫자는 승인 예약 건수입니다. 시간을 선택해 예약을 확인하세요.</p>
+                <p>막대 높이는 방문 인원, 숫자는 예약 건수입니다. 시간을 선택해 예약을 확인하세요.</p>
                 <div className="chart-scroll">
                   <div className="plot" style={{minWidth: slots.length * 46, "--pos": position+"%"}}>
                     {breakTime && <>
@@ -142,7 +143,7 @@ export default function OwnerDashboard({ reservations, loading, error, retry, ha
                 </>}
               </aside>
               <aside className="summary">
-                <div className="service-row"><h2>예약 요약</h2><small>방문일 기준 · 승인 건수 및 인원</small></div>
+                <div className="service-row"><h2>예약 요약</h2><small>방문일 기준 · 예약 건수 및 인원</small></div>
                 <div className="days">
                   {summary.map(({teams,people}, i) => (
                     <div key={i}>
@@ -157,12 +158,12 @@ export default function OwnerDashboard({ reservations, loading, error, retry, ha
               <div className="service-row" aria-live="polite">
                 <div>
                   <h2 ref={listHeading} tabIndex={-1}>{!selected ? "오늘 다가오는 예약" : selected.label+" 예약"}</h2>
-                  <small>{!selected ? current+" 이후 · 승인 예약" : "오늘 승인 예약"}</small>
+                  <small>{!selected ? current+" 이후 · 예약" : "오늘 예약"}</small>
                 </div>
                 <mark>{rows.length}건 · {rows.reduce((sum,{reservation}) => sum+reservation.partySize,0)}명</mark>
               </div>
               <div key={selected?.start}>
-                {!rows.length && <p>{!selected ? "오늘 남은 승인 예약이 없어요." : "이 시간에 시작하는 예약이 없습니다."}</p>}
+                {!rows.length && <p>{!selected ? "오늘 남은 예약이 없어요." : "이 시간에 시작하는 예약이 없습니다."}</p>}
                 {rows.slice(0,expanded ? rows.length : 6).map(({reservation:r,time},i) => (
                   <button type="button" key={r.storeId+"-"+r.id} className="slot" style={{"--delay": Math.min(i,6)*45+"ms"}}
                     aria-haspopup="dialog" onClick={event => {
@@ -174,7 +175,7 @@ export default function OwnerDashboard({ reservations, loading, error, retry, ha
                       {time > now.getTime() && (selected || i === 0) && <small>{Math.ceil((time-now.getTime())/60000)}분 후</small>}
                     </time>
                     <span>
-                      <b>{r.customerName} 님</b>
+                      <b>{r.walkIn ? "현장 손님" : r.customerName + " 님"}</b><small>{tableLabel(r)}</small>
                       {r.storeName && <small>{r.storeName}</small>}
                       <small>{r.requestNote?.trim() || "요청사항 없음"}</small>
                     </span>
@@ -194,17 +195,18 @@ export default function OwnerDashboard({ reservations, loading, error, retry, ha
           }}>
             <h2 id="service-detail-title">예약 상세</h2>
             {detail && <dl>
-              <dt>예약자</dt><dd>{detail.customerName || "이름 없음"}</dd>
-              <dt>전화번호</dt><dd>{detail.customerPhone || "등록된 번호 없음"}</dd>
-              <dt>방문 일시</dt><dd>{dashboardDate.format(detail.time)} {clock.format(detail.time)}</dd>
+              <dt>{detail.walkIn ? "방문 유형" : "예약자"}</dt><dd>{detail.customerName || "이름 없음"}</dd>
+              {!detail.walkIn && <><dt>전화번호</dt><dd>{detail.customerPhone || "등록된 번호 없음"}</dd></>}
+              <dt>방문 일시</dt><dd>{formatReservationVisit(detail)}</dd>
               <dt>방문 인원</dt><dd>{detail.partySize}명</dd>
+              <dt>배정 테이블</dt><dd>{tableLabel(detail)}</dd>
               <dt>매장</dt><dd>{detail.storeName || "매장 정보 없음"}</dd>
               <dt>요청사항</dt><dd>{detail.requestNote?.trim() || "요청사항 없음"}</dd>
             </dl>}
             <ReservationMenuSummary menuItems={detail?.menuItems} />
             <button type="button" className="reset" onClick={() => dialog.current.close()}>닫기</button>
           </dialog>
-          <footer>시간대별 인원은 각 구간에 시작하는 예약의 합계이며, 매장 최대 수용 인원은 각 예약 시작 시각별 정원입니다.</footer>
+          <footer>시간대별 인원은 각 구간에 시작하는 예약의 합계이며, 최대 수용 인원은 전체 테이블의 좌석 수입니다.</footer>
         </>
       )}
     </div>

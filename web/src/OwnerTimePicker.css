@@ -1,0 +1,29 @@
+.owner-settings .os-time .os-clock-button {
+  min-width:0; min-height:42px; padding:8px 6px; gap:8px;
+  border:1px solid #e2d6cd; border-radius:12px; background:#fffcfa;
+  font-size:15px; font-weight:650; letter-spacing:.01em; font-variant-numeric:tabular-nums;
+}
+.owner-settings .os-clock-button svg {color:#986a59}
+.owner-settings .os-clock-button:is(:hover,[aria-expanded=true]) {background:#fff4ec;border-color:#b35b50;color:#973936}
+.owner-settings .otp-popup {
+  position:fixed; z-index:150; margin:0; width:min(304px,calc(100vw - 20px)); max-height:calc(100dvh - 20px);
+  padding:16px; overflow:auto; overscroll-behavior:contain; background:#fffdfa; border:1px solid #eaded6;
+  border-radius:20px; color:#2c2420; box-shadow:0 16px 46px #49261921,0 3px 12px #4926190c;
+  font-size:14px; font-variant-numeric:tabular-nums; letter-spacing:-.015em;
+}
+.otp-heading {display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
+.otp-heading b {font-size:21px;color:#a94444;letter-spacing:.02em}
+.otp-columns,.otp-quick,.otp-actions {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.otp-columns>div {padding:6px;background:#faf4ee;border-radius:14px;text-align:center}
+.otp-unit {font-size:12px;font-weight:650;color:#715a50;padding:2px 0 6px}
+.otp-list {position:relative;height:clamp(102px,25vh,170px);overflow-y:auto;overscroll-behavior:contain;border-radius:10px;scrollbar-width:thin;scrollbar-color:#d6c4b8 transparent}
+.otp-list [role=option] {line-height:34px;font-size:16px;cursor:pointer;border-radius:9px;font-weight:550}
+.otp-list [role=option]:hover {background:#f7e3d7}
+.otp-list [aria-selected=true],.otp-list [aria-selected=true]:hover {background:#a94444;color:white;font-weight:700}
+.otp-quick {grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:12px 0}
+.owner-settings .otp-popup button {min-height:40px;padding:6px 2px;border-color:#eaded6}
+.owner-settings .otp-quick button {font-size:13px;min-height:36px}
+.owner-settings .otp-quick button[aria-pressed=true] {color:#943733;background:#ffede4;border-color:#d59686}
+.owner-settings .otp-popup .os-primary {background:#a94444;border-color:#a94444}
+.owner-settings .otp-popup .os-primary:hover {background:#913737}
+.owner-settings .otp-popup {inset:auto}

@@ -58,7 +58,7 @@ export function getOwnerDashboardReservations(reservations, now) {
   const todayReservations = [];
 
   for (const reservation of reservations) {
-    if (reservation.status !== "CONFIRMED") continue;
+    if (!["CONFIRMED", "SEATED", "COMPLETED"].includes(reservation.status)) continue;
     const time = readReservationTime(reservation.reservationTime);
     if (!Number.isFinite(time)) continue;
 
@@ -79,7 +79,7 @@ export function getOwnerDashboardReservations(reservations, now) {
     approvedPeople: summary[1].people,
     summary,
     todayReservations,
-    upcoming: todayReservations.filter(({ time }) => time >= now.getTime()),
+    upcoming: todayReservations.filter(({ time, reservation }) => reservation.status === "CONFIRMED" && time >= now.getTime()),
     hourlyPeople: [...peopleByHour].sort(([a], [b]) => a.localeCompare(b)),
   };
 }

@@ -54,3 +54,12 @@ test("지난 예약은 오늘 합계에만 포함하고 남은 예약은 시간�
   assert.equal(data.upcoming.length, 7);
   assert.equal(data.upcoming[0].reservation.reservationTime, "2027-01-01T12:00");
 });
+
+test("입장 및 이용 완료 팀은 방문 집계에만 포함하고 취소와 노쇼는 제외한다", () => {
+  const data = getOwnerDashboardReservations(
+    ["CONFIRMED", "SEATED", "COMPLETED", "CANCELED", "NO_SHOW"].map(status =>
+      booking("2027-01-01T11:00", 2, status)), now);
+  assert.equal(data.approvedTeams, 3);
+  assert.equal(data.approvedPeople, 6);
+  assert.deepEqual(data.upcoming.map(row => row.reservation.status), ["CONFIRMED"]);
+});

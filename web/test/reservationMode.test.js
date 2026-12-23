@@ -21,6 +21,7 @@ test("예약 방식과 판매 상태를 확인하고 예약 당시의 메뉴명,
       storeId:1, reservationTime:"2099-01-06T12:00:00", partySize:1, menuItems, reservationMode
     })
   });
+  await put("tables", {tableTypes:[{seats:2, quantity:3, minGuests:1}]});
   await put("menu", {menu:[item]});
   await assert.rejects(reserve([selected]), /좌석만/);
   await assert.rejects(mode("invalid"), /예약 방식/);
