@@ -27,6 +27,24 @@ const times = ["11:30", "12:00", "12:30", "17:30", "18:00", "18:30", "19:00", "1
 const weekdays = ["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY"];
 const seoulClock = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Seoul", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" });
 
+const exampleRequestNotes = new Map([
+  ["김지우", { previous: "가능하면 창가 자리 부탁드려요.", current: "두 명이 오랜만에 만나는 날이라 가능하면 창가 쪽 자리로 부탁드려요." }],
+  ["박서준", { previous: "", current: "어머니 생신이라 가족들과 함께 방문합니다. 작은 케이크를 가져가려고 하는데 식사 후에 잠깐 촛불을 켤 수 있을까요? 가능하시다면 식사가 거의 끝났을 때 말씀 없이 케이크를 가져다주시면 정말 감사하겠습니다." }],
+  ["윤서아(테스트)", { previous: "기념일 방문입니다.", current: "결혼기념일이라 남편, 아이와 함께 방문합니다. 작은 케이크를 가져갈 예정인데 식사하는 동안 냉장 보관이 가능할까요? 식사가 끝날 때쯤 제가 직원분께 따로 말씀드리면 케이크를 가져다주시면 감사하겠습니다. 남편에게는 미리 이야기하지 말아 주세요." }],
+  ["정현우(테스트)", { previous: "", current: "일행 한 명이 새우 알레르기가 있습니다. 주문할 때 새우가 들어간 메뉴인지 확인 부탁드립니다." }],
+  ["오유나(테스트)", { previous: "가능하면 창가 자리를 부탁드립니다.", current: "가능하면 창가 쪽 자리 부탁드려요. 자리 여유가 없으면 다른 자리도 괜찮습니다." }],
+  ["강서준(테스트)", { previous: "유아 동반 예정입니다.", current: "아이가 아직 어려서 유아 의자 한 개와 앞접시, 포크를 미리 준비해 주실 수 있을까요? 접이식 유모차도 가져갈 예정이라 통로를 막지 않는 자리가 있으면 좋겠습니다. 아이가 매운 음식을 못 먹어서 양념이나 소스는 가능하면 따로 제공 부탁드리고, 저희끼리 따뜻한 물을 조금 받을 수 있으면 감사하겠습니다. 식당 사정에 따라 어려운 부분은 미리 알려주셔도 괜찮습니다. 잘 부탁드립니다!" }],
+  ["임지아(테스트)", { previous: "조용한 자리를 부탁드립니다.", current: "부모님과 함께 식사할 예정인데 대화하기 편한 조용한 자리가 있으면 부탁드립니다." }],
+  ["송하준(테스트)", { previous: "", current: "일행 두 명이 먼저 도착할 예정입니다. 예약자 이름 말씀드리면 먼저 착석할 수 있을까요?" }],
+  ["배지훈(상태 예시)", { previous: "", current: "처음 방문하는 곳이라 주차 가능한 곳이 있는지도 안내해 주시면 감사하겠습니다." }],
+  ["최윤서(상태 예시)", { previous: "", current: "한 명이 채식 위주로 먹습니다. 육수가 들어가지 않는 메뉴가 있으면 추천 부탁드려요." }],
+  ["방문 임박 추가 예시(테스트)", { previous: "", current: "예약 시간보다 조금 일찍 도착할 것 같아요. 먼저 도착하면 매장 앞에서 기다리겠습니다." }]
+]);
+
+function exampleRequestNote(customerName) {
+  return exampleRequestNotes.get(customerName)?.current ?? "";
+}
+
 function storeTimes(store, date) {
   if (!store.hours) return times;
   const hours = store.hours[(new Date(date).getUTCDay() + 6) % 7];
@@ -108,7 +126,7 @@ function seedVisits(state) {
       id, durationMinutes: store.durationMinutes, ownerExample: true, storeId: store.id, storeName: store.name, customerId: id,
       customerName, customerPhone: exampleCustomerPhone(id), partySize: guests, status,
       reservationTime: visit.toLocaleDateString("sv-SE") + "T" + time + ":00",
-      requestNote: index === 0 ? "가능하면 창가 자리 부탁드려요." : "", createdAt: now.toISOString()
+      requestNote: exampleRequestNote(customerName), createdAt: now.toISOString()
     };
     const table = availableTables(store, state.reservations, item)[0];
     if (table) state.reservations.push({ ...item, ...table });
@@ -118,16 +136,16 @@ function seedVisits(state) {
 function replaceReservationExamples(state) {
   const store = configuredStore(state, exampleStore);
   const examples = [
-    { customerName: "한도윤", partySize: 2, status: "SEATED", days: 0, time: "12:00", requestNote: "" },
-    { customerName: "윤서아", partySize: 3, status: "CONFIRMED", days: 0, time: "18:00", requestNote: "기념일 방문입니다." },
-    { customerName: "정현우", partySize: 2, status: "CONFIRMED", days: 1, time: "12:00", requestNote: "" },
-    { customerName: "오유나", partySize: 2, status: "CONFIRMED", waiting: true, days: 1, time: "17:30", requestNote: "가능하면 창가 자리를 부탁드립니다." },
-    { customerName: "강서준", partySize: 4, status: "CONFIRMED", waiting: true, days: 2, time: "18:30", requestNote: "유아 동반 예정입니다." },
-    { customerName: "임지아", partySize: 3, status: "CONFIRMED", waiting: true, days: 2, time: "12:30", requestNote: "조용한 자리를 부탁드립니다." },
-    { customerName: "송하준", partySize: 4, status: "COMPLETED", days: -1, time: "12:30", requestNote: "" },
-    { customerName: "문채원", partySize: 2, status: "COMPLETED", days: -1, time: "18:00", requestNote: "" },
-    { customerName: "이라온", partySize: 2, status: "NO_SHOW", days: -2, time: "18:30", requestNote: "" },
-    { customerName: "신민재", partySize: 4, status: "CANCELED", days: -2, time: "11:30", requestNote: "" }
+    { customerName: "한도윤", partySize: 2, status: "SEATED", days: 0, time: "12:00" },
+    { customerName: "윤서아", partySize: 3, status: "CONFIRMED", days: 0, time: "18:00" },
+    { customerName: "정현우", partySize: 2, status: "CONFIRMED", days: 1, time: "12:00" },
+    { customerName: "오유나", partySize: 2, status: "CONFIRMED", waiting: true, days: 1, time: "17:30" },
+    { customerName: "강서준", partySize: 4, status: "CONFIRMED", waiting: true, days: 2, time: "18:30" },
+    { customerName: "임지아", partySize: 3, status: "CONFIRMED", waiting: true, days: 2, time: "12:30" },
+    { customerName: "송하준", partySize: 4, status: "COMPLETED", days: -1, time: "12:30" },
+    { customerName: "문채원", partySize: 2, status: "COMPLETED", days: -1, time: "18:00" },
+    { customerName: "이라온", partySize: 2, status: "NO_SHOW", days: -2, time: "18:30" },
+    { customerName: "신민재", partySize: 4, status: "CANCELED", days: -2, time: "11:30" }
   ];
   const now = new Date();
   const reservations = state.reservations.filter(row => row.ownerExample !== true);
@@ -139,11 +157,11 @@ function replaceReservationExamples(state) {
   };
   const minimums = store.tableTypes.filter(row => row.quantity > 0).map(row => row.minGuests ?? defaultMinimum(row.seats));
 
-  for (const { customerName, partySize: preferredSize, status, waiting, days, time, requestNote } of examples) {
+  for (const { customerName, partySize: preferredSize, status, waiting, days, time } of examples) {
     const partySizes = [...new Set([preferredSize, ...minimums])];
     const base = { id: nextId, ownerExample: true, storeId: store.id, storeName: store.name, customerId: nextId,
       customerName: `${customerName}(테스트)`, customerPhone: exampleCustomerPhone(nextId), durationMinutes: store.durationMinutes,
-      requestNote, createdAt: now.toISOString(), menuItems: [] };
+      requestNote: exampleRequestNote(`${customerName}(테스트)`), createdAt: now.toISOString(), menuItems: [] };
     nextId--;
 
     let entry;
@@ -221,7 +239,7 @@ function seedReservationStatusExamples(state) {
     const item = { id: nextId, ownerExample: true, storeId: store.id, storeName: store.name, customerId: nextId,
       customerName: `${customerName}(상태 예시)`, customerPhone: exampleCustomerPhone(nextId), status,
       reservationTime: `${today}T${time}`, durationMinutes: store.durationMinutes,
-      partySize: preferredSize, requestNote: "", createdAt: now.toISOString(), menuItems: [] };
+      partySize: preferredSize, requestNote: exampleRequestNote(`${customerName}(상태 예시)`), createdAt: now.toISOString(), menuItems: [] };
     let entry;
     for (const partySize of new Set([preferredSize, ...minimums])) {
       const candidate = { ...item, partySize };
@@ -244,8 +262,8 @@ function seedReservationStatusExamples(state) {
   return changed;
 }
 
-function seedImminentReservationExample(state) {
-  if (state.imminentReservationExampleSeeded) return false;
+function seedImminentReservationExample(state, seedFlag, customerName) {
+  if (state[seedFlag]) return false;
   const store = configuredStore(state, exampleStore);
   const now = Date.now();
   const today = formatSeoulDate(now);
@@ -261,12 +279,38 @@ function seedImminentReservationExample(state) {
     if (Date.parse(reservationTime) <= now) continue;
     for (const partySize of new Set([2, ...minimums])) {
       const item = { id, ownerExample: true, storeId: store.id, storeName: store.name, customerId: id,
-        customerName: "방문 임박 예시(테스트)", customerPhone: exampleCustomerPhone(id), status: "CONFIRMED", partySize,
-        reservationTime, durationMinutes: store.durationMinutes, requestNote: "", createdAt: new Date(now).toISOString(), menuItems: [] };
+        customerName, customerPhone: exampleCustomerPhone(id), status: "CONFIRMED", partySize,
+        reservationTime, durationMinutes: store.durationMinutes, requestNote: exampleRequestNote(customerName), createdAt: new Date(now).toISOString(), menuItems: [] };
       const table = availableTables(store, state.reservations, item)[0];
       if (!table) continue;
       state.reservations.push(store.autoAssignSeats ? { ...item, ...table } : item);
-      state.imminentReservationExampleSeeded = true;
+      state[seedFlag] = true;
+      return true;
+    }
+  }
+  return false;
+}
+
+function seedNewReservationExample(state) {
+  if (state.newReservationExampleSeeded) return false;
+  const store = configuredStore(state, exampleStore);
+  const now = Date.now();
+  const minimums = store.tableTypes.filter(row => row.quantity > 0).map(row => row.minGuests ?? defaultMinimum(row.seats));
+  const partySizes = new Set([2, ...minimums]);
+  const id = Math.min(0, ...state.reservations.map(row => row.id)) - 1;
+  for (let days = 0; days <= 30; days++) {
+    const date = formatSeoulDate(now + days * 86400000);
+    for (const partySize of partySizes) {
+      const [time] = availableTimes(store, date, partySize, state.reservations);
+      if (!time) continue;
+      const item = { id, ownerExample: true, newReservationExample: true, storeId: store.id, storeName: store.name, customerId: id,
+        customerName: "신규 접수 예시(테스트)", customerPhone: exampleCustomerPhone(id), status: "CONFIRMED", partySize,
+        reservationTime: `${date}T${time}:00`, durationMinutes: store.durationMinutes, requestNote: "가능하면 조용한 자리를 부탁드려요.",
+        createdAt: new Date(now).toISOString(), menuItems: [] };
+      const table = availableTables(store, state.reservations, item)[0];
+      if (!table) continue;
+      state.reservations.push(store.autoAssignSeats ? { ...item, ...table } : item);
+      state.newReservationExampleSeeded = true;
       return true;
     }
   }
@@ -274,6 +318,15 @@ function seedImminentReservationExample(state) {
 }
 
 let memoryState;
+
+function migrateExampleRequestNotes(state) {
+  for (const row of state.reservations) {
+    if (row.ownerExample !== true || row.id >= 0 || row.customerId !== row.id || row.storeId !== exampleStore.id) continue;
+    const note = exampleRequestNotes.get(row.customerName);
+    if (note && row.requestNote === note.previous) row.requestNote = note.current;
+  }
+  state.reservationRequestNotesSeeded = true;
+}
 
 function loadState() {
   const saved = globalThis.localStorage?.getItem(storageKey);
@@ -308,7 +361,15 @@ function loadState() {
     migrated = true;
   }
   if (globalThis.localStorage && seedReservationStatusExamples(state)) migrated = true;
-  if (globalThis.localStorage && seedImminentReservationExample(state)) migrated = true;
+  if (globalThis.localStorage) {
+    if (seedImminentReservationExample(state, "imminentReservationExampleSeeded", "방문 임박 예시(테스트)")) migrated = true;
+    if (seedImminentReservationExample(state, "additionalImminentReservationExampleSeeded", "방문 임박 추가 예시(테스트)")) migrated = true;
+    if (seedNewReservationExample(state)) migrated = true;
+    if (!state.reservationRequestNotesSeeded) {
+      migrateExampleRequestNotes(state);
+      migrated = true;
+    }
+  }
   if (migrated) saveState(state);
   return state;
 }

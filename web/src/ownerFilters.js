@@ -25,7 +25,7 @@ export function groupReservationsByDate(rows, now) {
   return [...groups.values()];
 }
 
-export function filterReservations(rows, { period, startDate, endDate, query }, status, now) {
+export function filterReservations(rows, { period, startDate, endDate, query }, status, now, includePast = false) {
   const today = Date.parse(formatSeoulDate(now));
   const monday = today - ((new Date(today).getUTCDay() + 6) % 7) * dayMs;
   const keyword = compact(query);
@@ -35,7 +35,7 @@ export function filterReservations(rows, { period, startDate, endDate, query }, 
     const day = Date.parse(key);
     if (period === "기간 선택") {
       if (!startDate || !endDate || key < startDate || key > endDate) return false;
-    } else if (day < today) return false;
+    } else if (!(includePast && period === "전체 기간") && day < today) return false;
     if (period === "오늘" && day !== today) return false;
     if (period === "내일" && day !== today + dayMs) return false;
     if (period === "이번 주" && day >= monday + 7 * dayMs) return false;
@@ -47,7 +47,7 @@ export function filterReservations(rows, { period, startDate, endDate, query }, 
   const counts = { ALL: matches.length };
 
   const ordered = [...upcoming, ...past];
-  const byStatus = [...upcoming, ...past.filter(row => row.status !== "CONFIRMED")];
+  const byStatus = [...upcoming, ...past.filter(row => includePast || row.status !== "CONFIRMED")];
   for (const row of byStatus) counts[row.status] = (counts[row.status] ?? 0) + 1;
   const visible = status === "ALL" ? ordered : byStatus.filter(row => row.status === status);
   return { visible, counts };

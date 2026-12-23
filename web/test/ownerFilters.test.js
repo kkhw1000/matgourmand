@@ -41,6 +41,16 @@ test("어제 이전 미입장 확정은 기간을 지정한 전체 상태에서�
   assert.deepEqual(visible.map(row => row.id), [0, 1]);
 });
 
+test("미확인 예약 전체 기간은 이전 미입장 확정과 앞으로의 예약을 함께 표시한다", () => {
+  const bookings = rows.map(row => ({ ...row, status: "CONFIRMED" }));
+  const future = { ...bookings[0], id: 2, reservationTime: "2026-12-27T11:00:00" };
+  const criteria = { period: "전체 기간" };
+  const { visible, counts } = filterReservations([...bookings, future], criteria, "ALL", now, true);
+  assert.deepEqual(visible.map(row => row.id), [0, 1, 2, -1, -2]);
+  assert.deepEqual(counts, { ALL: 5, CONFIRMED: 5 });
+  assert.deepEqual(filterReservations([...bookings, future], { period: "오늘" }, "ALL", now, true).visible.map(row => row.id), [0]);
+});
+
 test("같은 방문일의 예정·이전 예약은 한 그룹으로 묶고 진행 중인 예약의 날짜를 우선 유지한다", () => {
   const bookings = [
     { id: 1, reservationTime: "2026-12-19T23:00:00", status: "SEATED" },

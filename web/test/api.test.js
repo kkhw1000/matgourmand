@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { apiRequest, authHeaders } from "../src/api.js";
 import { mapStore } from "../src/storeData.js";
-import { arrivalInfo, availableTables, formatSeoulDate, needsTable } from "../src/ownerBookingRules.js";
+import { arrivalInfo, availableTables, formatSeoulDate, needsTable, newReservationInfo } from "../src/ownerBookingRules.js";
 
 // 식당 목록에 필요한 지역·테마·가격·예약 가능 상태가 API 데이터에서 유지되는지 확인한다.
 test("식당 API 응답이 목록 화면에서 사용할 정보로 변환된다", () => {
@@ -113,7 +113,7 @@ test("기존 브라우저 예시를 새 예약 10건으로 한 번만 교체하�
   ];
   const settings = { autoAssignSeats: true, description: "기존 설정", tableTypes: [{ seats: 2, quantity: 1 }, { seats: 4, quantity: 1 }] };
   const users = [{ id: 2, role: "OWNER" }, { id: 3, role: "CUSTOMER", name: "직접 만든 계정" }];
-  let saved = JSON.stringify({ autoBookingSeeded: true, exampleMenuSeeded: true, manualAssignmentExamplesSeeded: true, imminentReservationExampleSeeded: true, reservationStatusExamplesSeeded: ["SEATED", "COMPLETED", "CANCELED", "NO_SHOW"], users, reservations: [existing, ...oldExamples], storeSettings: { 1: settings } });
+  let saved = JSON.stringify({ autoBookingSeeded: true, exampleMenuSeeded: true, manualAssignmentExamplesSeeded: true, imminentReservationExampleSeeded: true, additionalImminentReservationExampleSeeded: true, newReservationExampleSeeded: true, reservationStatusExamplesSeeded: ["SEATED", "COMPLETED", "CANCELED", "NO_SHOW"], users, reservations: [existing, ...oldExamples], storeSettings: { 1: settings } });
   const original = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
   Object.defineProperty(globalThis, "localStorage", { configurable: true, value: {
     getItem: () => saved, setItem: (_, value) => { saved = value; }
@@ -149,12 +149,48 @@ test("기존 브라우저 예시를 새 예약 10건으로 한 번만 교체하�
   assert.equal((await list()).length, 11);
 });
 
+test("저장된 데모 요청사항만 한 번 교체하고 예약 정보와 직접 작성한 요청은 유지한다", async t => {
+  const base = { storeId: 1, status: "CONFIRMED", reservationTime: "2099-04-08T18:00:00", durationMinutes: 120, partySize: 3 };
+  const rows = [
+    { ...base, id: -1, customerId: -1, ownerExample: true, customerName: "윤서아(테스트)", requestNote: "기념일 방문입니다." },
+    { ...base, id: -2, customerId: -2, ownerExample: true, customerName: "강서준(테스트)", requestNote: "유아 동반 예정입니다." },
+    { ...base, id: -3, customerId: -3, ownerExample: true, customerName: "한도윤(테스트)", requestNote: "" },
+    { ...base, id: -4, customerId: -4, ownerExample: true, customerName: "오유나(테스트)", requestNote: "직접 수정한 예시 요청" },
+    { ...base, id: 10, customerId: 1, customerName: "윤서아(테스트)", requestNote: "기념일 방문입니다." }
+  ];
+  const settings = { autoAssignSeats: false, description: "기존 설정" };
+  const users = [{ id: 2, role: "OWNER" }];
+  let saved = JSON.stringify({ autoBookingSeeded: true, exampleMenuSeeded: true, reservationExamplesV2Seeded: true, imminentReservationExampleSeeded: true,
+    additionalImminentReservationExampleSeeded: true, newReservationExampleSeeded: true, reservationStatusExamplesSeeded: ["SEATED", "COMPLETED", "CANCELED", "NO_SHOW"],
+    users, reservations: rows, storeSettings: { 1: settings } });
+  let writes = 0;
+  const original = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+  Object.defineProperty(globalThis, "localStorage", { configurable: true, value: { getItem: () => saved, setItem: (_, value) => { saved = value; writes++; } } });
+  t.after(() => {
+    if (original) Object.defineProperty(globalThis, "localStorage", original);
+    else delete globalThis.localStorage;
+  });
+  const list = () => apiRequest("/api/stores/1/reservations", { headers: { Authorization: "Bearer demo-user-2" } });
+  await list();
+  const state = JSON.parse(saved);
+  assert.match(state.reservations[0].requestNote, /케이크/);
+  assert.ok(state.reservations[1].requestNote.length > 150);
+  assert.deepEqual(state.reservations.map((row, index) => ({ ...row, requestNote: rows[index].requestNote })), rows);
+  assert.deepEqual(state.reservations.slice(2), rows.slice(2));
+  assert.deepEqual(state.storeSettings[1], settings);
+  assert.deepEqual(state.users, users);
+  assert.equal(writes, 1);
+  await list();
+  assert.equal(writes, 1);
+  assert.deepEqual(JSON.parse(saved), state);
+});
+
 test("기존 예시를 유지하면서 오늘의 상태 예시 네 건을 한 번만 추가하고 테이블 충돌을 피한다", async t => {
   const today = formatSeoulDate(Date.now());
   const existing = { id: 10, storeId: 1, customerId: 1, customerName: "기존 고객", status: "SEATED", reservationTime: `${today}T00:00:00`, durationMinutes: 120, tableSeats: 2, tableNumber: 1, partySize: 2 };
   const oldExample = { ...existing, id: -1, ownerExample: true, status: "CANCELED", customerName: "기존 예시" };
   const settings = { autoAssignSeats: false, tableTypes: [{ seats: 2, quantity: 1 }, { seats: 4, quantity: 1 }] };
-  let saved = JSON.stringify({ autoBookingSeeded: true, exampleMenuSeeded: true, reservationExamplesV2Seeded: true, imminentReservationExampleSeeded: true, users: [{ id: 2, role: "OWNER" }], reservations: [existing, oldExample], storeSettings: { 1: settings } });
+  let saved = JSON.stringify({ autoBookingSeeded: true, exampleMenuSeeded: true, reservationExamplesV2Seeded: true, imminentReservationExampleSeeded: true, additionalImminentReservationExampleSeeded: true, newReservationExampleSeeded: true, users: [{ id: 2, role: "OWNER" }], reservations: [existing, oldExample], storeSettings: { 1: settings } });
   const original = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
   Object.defineProperty(globalThis, "localStorage", { configurable: true, value: { getItem: () => saved, setItem: (_, value) => { saved = value; } } });
   t.after(() => {
@@ -181,7 +217,7 @@ test("기존 예시를 유지하면서 오늘의 상태 예시 네 건을 한 �
 test("테이블이 모두 사용 중이면 이용 중 예시는 자리가 생길 때만 추가한다", async t => {
   const today = formatSeoulDate(Date.now());
   const existing = { id: 10, storeId: 1, customerId: 1, customerName: "기존 고객", status: "SEATED", reservationTime: `${today}T00:00:00`, durationMinutes: 120, tableSeats: 2, tableNumber: 1, partySize: 2 };
-  let saved = JSON.stringify({ autoBookingSeeded: true, exampleMenuSeeded: true, reservationExamplesV2Seeded: true, imminentReservationExampleSeeded: true, users: [{ id: 2, role: "OWNER" }], reservations: [existing], storeSettings: { 1: { capacityPerSlot: 2, tableTypes: [{ seats: 2, quantity: 1 }] } } });
+  let saved = JSON.stringify({ autoBookingSeeded: true, exampleMenuSeeded: true, reservationExamplesV2Seeded: true, imminentReservationExampleSeeded: true, additionalImminentReservationExampleSeeded: true, newReservationExampleSeeded: true, users: [{ id: 2, role: "OWNER" }], reservations: [existing], storeSettings: { 1: { capacityPerSlot: 2, tableTypes: [{ seats: 2, quantity: 1 }] } } });
   const original = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
   Object.defineProperty(globalThis, "localStorage", { configurable: true, value: { getItem: () => saved, setItem: (_, value) => { saved = value; } } });
   t.after(() => {
@@ -217,7 +253,7 @@ test("방문 임박 예시는 충돌이 없을 때 29분 후 한 건만 생성�
   const list = () => apiRequest("/api/stores/1/reservations", { headers });
   for (const autoAssignSeats of [true, false]) {
     const settings = { autoAssignSeats, tableTypes: [{ seats: 2, quantity: 1 }, { seats: 4, quantity: 1 }], hours: Array(7).fill({ closed: true }) };
-    saved = JSON.stringify({ autoBookingSeeded: true, exampleMenuSeeded: true, reservationExamplesV2Seeded: true,
+    saved = JSON.stringify({ autoBookingSeeded: true, exampleMenuSeeded: true, reservationExamplesV2Seeded: true, additionalImminentReservationExampleSeeded: true, newReservationExampleSeeded: true,
       reservationStatusExamplesSeeded: ["SEATED", "COMPLETED", "CANCELED", "NO_SHOW"], users: [{ id: 2, role: "OWNER" }],
       reservations: [existing, occupied], storeSettings: { 1: settings } });
     assert.equal((await list()).length, 2);
@@ -238,7 +274,36 @@ test("방문 임박 예시는 충돌이 없을 때 29분 후 한 건만 생성�
   }
 });
 
-test("새 브라우저 저장소에도 기존 예시와 방문 임박 예시를 한 번만 생성한다", async t => {
+test("기존 방문 임박 예시를 보존하고 추가 예시 한 건을 다른 테이블에 한 번만 배정한다", async t => {
+  const now = Date.parse("2026-12-23T10:00:00+09:00");
+  t.mock.timers.enable({ apis: ["Date"], now });
+  const prior = { id: -1, ownerExample: true, storeId: 1, customerId: -1, customerName: "방문 임박 예시(테스트)", status: "CONFIRMED", reservationTime: "2026-12-23T10:20:00+09:00", durationMinutes: 120, tableSeats: 2, tableNumber: 1, partySize: 2 };
+  const settings = { autoAssignSeats: true, tableTypes: [{ seats: 2, quantity: 2 }], hours: Array(7).fill({ closed: true }) };
+  let saved = JSON.stringify({ autoBookingSeeded: true, exampleMenuSeeded: true, reservationExamplesV2Seeded: true, imminentReservationExampleSeeded: true, newReservationExampleSeeded: true,
+    reservationStatusExamplesSeeded: ["SEATED", "COMPLETED", "CANCELED", "NO_SHOW"], users: [{ id: 2, role: "OWNER" }], reservations: [prior], storeSettings: { 1: settings } });
+  const original = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+  Object.defineProperty(globalThis, "localStorage", { configurable: true, value: { getItem: () => saved, setItem: (_, value) => { saved = value; } } });
+  t.after(() => {
+    if (original) Object.defineProperty(globalThis, "localStorage", original);
+    else delete globalThis.localStorage;
+  });
+  const headers = { Authorization: "Bearer demo-user-2" };
+  const list = () => apiRequest("/api/stores/1/reservations", { headers });
+  const rows = await list();
+  const example = rows.find(row => row.customerName === "방문 임박 추가 예시(테스트)");
+  assert.equal(rows.length, 2);
+  assert.deepEqual(rows[0], prior);
+  assert.equal(example.status, "CONFIRMED");
+  assert.equal(example.tableNumber, 2);
+  assert.equal(arrivalInfo(example, now).minutes, 29);
+  assert.equal(arrivalInfo(example, now).group, "soon");
+  assert.deepEqual(JSON.parse(saved).storeSettings[1], settings);
+  await apiRequest(`/api/reservations/${example.id}/cancel`, { method: "PUT", headers });
+  assert.equal((await list()).find(row => row.id === example.id).status, "CANCELED");
+  assert.equal((await list()).length, 2);
+});
+
+test("새 브라우저 저장소에도 기존 예시와 방문 임박 예시 두 건, 신규 접수 예시를 한 번만 생성한다", async t => {
   t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-23T10:00:00+09:00") });
   let saved = JSON.stringify({ users: [{ id: 2, role: "OWNER" }], reservations: [], storeSettings: { 1: {
     capacityPerSlot: 8, tableTypes: [{ seats: 2, quantity: 4 }]
@@ -251,7 +316,41 @@ test("새 브라우저 저장소에도 기존 예시와 방문 임박 예시를 
   });
   const list = () => apiRequest("/api/stores/1/reservations", { headers: { Authorization: "Bearer demo-user-2" } });
   const rows = await list();
-  assert.equal(rows.length, 15);
+  assert.equal(rows.length, 17);
   assert.equal(rows.filter(row => row.customerName === "방문 임박 예시(테스트)").length, 1);
-  assert.equal((await list()).length, 15);
+  assert.equal(rows.filter(row => row.customerName === "방문 임박 추가 예시(테스트)").length, 1);
+  assert.ok(rows.find(row => row.customerName === "강서준(테스트)").requestNote.length > 150);
+  assert.ok(rows.some(row => row.ownerExample && row.requestNote === ""));
+  assert.equal(rows.filter(row => newReservationInfo(row)).length, 1);
+  assert.equal(rows.filter(row => row.newReservationExample).length, 1);
+  assert.equal((await list()).length, 17);
+});
+
+test("기존 브라우저에 신규 접수 예시를 한 번만 배정하고 새로고침해도 접수 시간을 유지한다", async t => {
+  const now = Date.parse("2026-12-23T10:00:00+09:00");
+  t.mock.timers.enable({ apis: ["Date"], now });
+  const existing = { id: 10, storeId: 1, customerId: 1, customerName: "기존 고객", status: "CONFIRMED", reservationTime: "2026-12-23T11:30:00", durationMinutes: 120, tableSeats: 2, tableNumber: 1, partySize: 2 };
+  const settings = { autoAssignSeats: true, capacityPerSlot: 2, tableTypes: [{ seats: 2, quantity: 1 }] };
+  let saved = JSON.stringify({ autoBookingSeeded: true, exampleMenuSeeded: true, reservationExamplesV2Seeded: true, imminentReservationExampleSeeded: true,
+    additionalImminentReservationExampleSeeded: true, reservationRequestNotesSeeded: true, reservationStatusExamplesSeeded: ["SEATED", "COMPLETED", "CANCELED", "NO_SHOW"],
+    users: [{ id: 2, role: "OWNER" }], reservations: [existing], storeSettings: { 1: settings } });
+  const original = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+  Object.defineProperty(globalThis, "localStorage", { configurable: true, value: { getItem: () => saved, setItem: (_, value) => { saved = value; } } });
+  t.after(() => {
+    if (original) Object.defineProperty(globalThis, "localStorage", original);
+    else delete globalThis.localStorage;
+  });
+  const list = () => apiRequest("/api/stores/1/reservations", { headers: { Authorization: "Bearer demo-user-2" } });
+  const rows = await list();
+  const example = rows.find(row => row.newReservationExample);
+  assert.equal(rows.length, 2);
+  assert.equal(example.createdAt, new Date(now).toISOString());
+  assert.equal(example.customerName, "신규 접수 예시(테스트)");
+  assert.equal(newReservationInfo(example, now).minutes, 0);
+  assert.ok(availableTables(await apiRequest("/api/stores/1"), [existing], example).some(table => table.tableNumber === example.tableNumber));
+  assert.deepEqual(JSON.parse(saved).reservations[0], existing);
+  assert.deepEqual(JSON.parse(saved).storeSettings[1], settings);
+  t.mock.timers.setTime(now + 600000);
+  assert.deepEqual(await list(), rows);
+  assert.equal(newReservationInfo(example), null);
 });

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { arrivalInfo, availableTables, changeBooking } from "../src/ownerBookingRules.js";
+import { arrivalInfo, availableTables, changeBooking, needsRequestConfirmation, newReservationInfo, reservationHighlightInfo } from "../src/ownerBookingRules.js";
 
 const visit = new Date(2026, 11, 18, 12).getTime();
 const row = Object.freeze({ status: "CONFIRMED", reservationTime: new Date(visit).toISOString() });
@@ -48,4 +48,42 @@ test("지연 경고만으로 테이블을 해제하지 않고 점주가 노쇼 �
   const absent = changeBooking(booking, "no-show", true);
   assert.equal(availableTables(store, [absent], slot).length, 1);
   assert.throws(() => changeBooking({ ...booking, reservationTime: new Date(Date.now() + 60000).toISOString() }, "no-show", true));
+});
+
+test("신규 접수 강조는 방문 시간과 별개로 접수 후 10분 동안 실제 경과 분을 표시한다", () => {
+  const receivedAt = visit - 60 * 60 * 1000;
+  const reservation = { ...row, createdAt: new Date(receivedAt).toISOString() };
+  for (const [elapsed, minutes, pulse] of [[0, 0, true], [59999, 0, true], [60000, 1, false], [599999, 9, false]]) {
+    assert.deepEqual(newReservationInfo(reservation, receivedAt + elapsed), { minutes, pulse, nextUpdateAt: receivedAt + (minutes + 1) * 60000 });
+  }
+  assert.equal(newReservationInfo(reservation, receivedAt - 1), null);
+  assert.equal(newReservationInfo(reservation, receivedAt + 600000), null);
+  assert.equal(newReservationInfo({ ...reservation, createdAt: "invalid" }, receivedAt), null);
+  assert.equal(newReservationInfo(row, receivedAt), null);
+  assert.equal(newReservationInfo({ ...reservation, walkIn: true }, receivedAt), null);
+  assert.equal(newReservationInfo({ ...reservation, ownerExample: true }, receivedAt), null);
+  assert.equal(newReservationInfo({ ...reservation, ownerExample: true, newReservationExample: true }, receivedAt).minutes, 0);
+});
+
+test("요청사항이 있는 예약은 상세 확인 전까지 강조하고 요청사항이 없는 예약의 강조는 기존처럼 유지한다", () => {
+  const receivedAt = visit - 60 * 60 * 1000;
+  const reservation = { ...row, createdAt: new Date(receivedAt).toISOString(), requestNote: "창가 자리 부탁드립니다." };
+  assert.equal(needsRequestConfirmation(reservation, receivedAt), true);
+  assert.equal(reservationHighlightInfo(reservation, false, receivedAt).pulse, true);
+  assert.equal(reservationHighlightInfo(reservation, false, receivedAt + 599999).minutes, 9);
+  assert.deepEqual(reservationHighlightInfo(reservation, false, receivedAt + 600000), { requestPending: true, pulse: false });
+  assert.equal(reservationHighlightInfo(reservation, true, receivedAt), null);
+  assert.equal(reservationHighlightInfo(reservation, true, receivedAt + 86400000), null);
+  const blank = { ...reservation, requestNote: " \n " };
+  assert.equal(needsRequestConfirmation(blank, receivedAt), false);
+  assert.equal(reservationHighlightInfo(blank, true, receivedAt).pulse, true);
+  assert.equal(reservationHighlightInfo(blank, false, receivedAt + 600000), null);
+  for (const status of ["CANCELED", "COMPLETED", "NO_SHOW"]) {
+    assert.equal(reservationHighlightInfo({ ...reservation, status }, false, receivedAt), null);
+  }
+  assert.equal(needsRequestConfirmation({ ...reservation, status: "SEATED" }, receivedAt + 600000), true);
+  assert.equal(needsRequestConfirmation({ ...reservation, ownerExample: true }, receivedAt), false);
+  assert.equal(needsRequestConfirmation({ ...reservation, ownerExample: true, newReservationExample: true }, receivedAt), true);
+  assert.equal(needsRequestConfirmation({ ...reservation, createdAt: "invalid" }, receivedAt), false);
+  assert.equal(needsRequestConfirmation({ ...reservation, walkIn: true }, receivedAt), false);
 });

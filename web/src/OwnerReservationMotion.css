@@ -90,6 +90,11 @@
 }
 
 @media (hover: hover) and (pointer: fine) {
+  .owner-reservation-table-row:hover {
+    box-shadow: inset 3px 0 #bc7468;
+    filter: brightness(.98);
+  }
+
   .owner-animated-reservations .owner-reservation-card {
     transition: border-color .18s ease, box-shadow .18s ease, transform .18s ease;
   }
@@ -99,6 +104,25 @@
     box-shadow: 0 3px 12px #79514318;
     transform: translateY(-1px);
   }
+}
+
+.owner-reservation-table-row[data-new-reservation] {
+  outline: 2px solid #9263ce;
+  outline-offset: -2px;
+}
+
+.owner-animated-reservations .owner-reservation-card[data-new-reservation] {
+  border-color: #9263ce;
+  box-shadow: inset 0 0 0 1px #9263ce;
+}
+
+[data-new-reservation-pulse] {
+  animation: owner-new-booking-glow 2.6s ease-in-out infinite;
+}
+
+@keyframes owner-new-booking-glow {
+  0%, 100% { box-shadow: inset 0 0 0 1px #9263ce; }
+  50% { box-shadow: inset 0 0 0 1px #7635c0, inset 0 0 12px #a775dd28; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -119,7 +143,8 @@
     transform: none;
   }
 
-  .owner-arrival-countdown {
+  .owner-arrival-countdown,
+  [data-new-reservation-pulse] {
     animation: none;
   }
 }

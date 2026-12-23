@@ -7,7 +7,7 @@ import { dashboardDate, getDashboardTimeline, getOwnerDashboardReservations } fr
 const card = "min-w-0 rounded-[1.5rem] border border-[#efe2d8] bg-white p-5 sm:p-6";
 const quiet = "text-sm leading-6 text-stone-600";
 
-export default function OwnerDashboard({ reservations, loading, error, retry, hasStore, capacity, weeklyHours }) {
+export default function OwnerDashboard({ reservations, loading, error, retry, hasStore, capacity, weeklyHours, onOpenReservation }) {
   const [now, setNow] = useState(() => new Date());
 
   useEffect(() => {
@@ -168,6 +168,7 @@ export default function OwnerDashboard({ reservations, loading, error, retry, ha
                   <button type="button" key={r.storeId+"-"+r.id} className="slot" style={{"--delay": Math.min(i,6)*45+"ms"}}
                     aria-haspopup="dialog" onClick={event => {
                       opener.current = event.currentTarget;
+                      onOpenReservation?.(r);
                       setDetail({ ...r, time });
                     }}>
                     <time dateTime={new Date(time).toISOString()}>

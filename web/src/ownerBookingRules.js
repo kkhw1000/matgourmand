@@ -122,3 +122,34 @@ export function arrivalInfo(booking, now = Date.now()) {
   if (remaining > -15) return { key: "late", label: "방문 지연", minutes, group: "late" };
   return { key: "check", label: "노쇼 확인 필요", minutes, group: "check" };
 }
+
+function reservationReceivedAt(booking) {
+  if (booking.walkIn || (booking.ownerExample && !booking.newReservationExample) || typeof booking.createdAt !== "string") return NaN;
+  return Date.parse(booking.createdAt);
+}
+
+export function newReservationInfo(booking, now = Date.now()) {
+  const receivedAt = reservationReceivedAt(booking);
+  const elapsed = now - receivedAt;
+  if (!Number.isFinite(elapsed) || elapsed < 0 || elapsed >= 10 * 60000) return null;
+  const minutes = Math.floor(elapsed / 60000);
+  return {
+    minutes,
+    pulse: minutes === 0,
+    nextUpdateAt: receivedAt + (minutes + 1) * 60000
+  };
+}
+
+function hasRequestNote(booking) {
+  return typeof booking.requestNote === "string" && !!booking.requestNote.trim();
+}
+
+export function needsRequestConfirmation(booking, now = Date.now()) {
+  return ["CONFIRMED", "SEATED"].includes(booking.status) && hasRequestNote(booking) && reservationReceivedAt(booking) <= now;
+}
+
+export function reservationHighlightInfo(booking, requestConfirmed, now = Date.now()) {
+  if (!hasRequestNote(booking)) return newReservationInfo(booking, now);
+  if (requestConfirmed || !needsRequestConfirmation(booking, now)) return null;
+  return newReservationInfo(booking, now) ?? { requestPending: true, pulse: false };
+}
