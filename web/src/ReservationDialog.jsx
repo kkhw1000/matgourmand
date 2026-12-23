@@ -1,3 +1,4 @@
+import useReservationRefresh from "./useReservationRefresh";
 import { useEffect, useRef, useState } from "react";
 import { apiRequest } from "./api";
 import JellyRadio from "./JellyRadio";
@@ -40,7 +41,11 @@ export default function ReservationDialog({ selectedStore, page = false, open = 
     if (quantity > 0) next.push({id,name,price,quantity});
     setSelection(next);
   }
-  const capacity = selectedStore.capacityPerSlot ?? partySizes.length;
+  const [latestStore, setLatestStore] = useState(null);
+  const settings = String(latestStore?.id) === String(selectedStoreId) ? latestStore : selectedStore;
+  const durationMinutes = settings.durationMinutes ?? 120;
+  const tables = settings.tableTypes?.filter(row => row.quantity > 0);
+  const capacity = tables?.length ? Math.max(...tables.map(row => row.seats)) : settings.capacityPerSlot ?? partySizes.length;
   const initialPartySize = matchingDraft?.partySize <= capacity ? matchingDraft.partySize : null;
   const [selectedTime, setSelectedTime] = useState(initialPartySize ? matchingDraft.time || "" : "");
   const [partyInput, setPartyInput] = useState(initialPartySize ?? "");
@@ -51,11 +56,21 @@ export default function ReservationDialog({ selectedStore, page = false, open = 
   const [availableTimes, setAvailableTimes] = useState([]);
   const [timesLoading, setTimesLoading] = useState(false);
   const [timesError, setTimesError] = useState("");
-  const [timesReloadKey, setTimesReloadKey] = useState(0);
+  const [timesReloadKey, setTimesReloadKey] = useReservationRefresh();
   const dialogRef = useRef(null);
+  useEffect(() => {
+    if (!open || !selectedStoreId) return;
+    const controller = new AbortController();
+    apiRequest(`/api/stores/${encodeURIComponent(selectedStoreId)}`, { signal: controller.signal })
+      .then(store => { if (!controller.signal.aborted) setLatestStore(store); })
+      .catch(() => { if (!controller.signal.aborted) setLatestStore(null); });
+    return () => controller.abort();
+  }, [open, selectedStoreId, timesReloadKey]);
+
   useEffect(() => {
     if (!open || !selectedStoreId || !selectedDate || !selectedPartySize) {
       setAvailableTimes([]);
+      setTimesLoading(false);
       setTimesError("");
       return;
     }
@@ -135,6 +150,8 @@ export default function ReservationDialog({ selectedStore, page = false, open = 
         date: selectedDate,
         time: selectedTime,
         partySize: selectedPartySize,
+        durationMinutes,
+        autoAssignSeats: settings.autoAssignSeats !== false,
         reservationMode,
         menuItems,
         requestNote: requestNote.trim()
@@ -205,7 +222,7 @@ export default function ReservationDialog({ selectedStore, page = false, open = 
           </div>
 
           <div className="mt-5">
-            <p className="text-sm font-medium text-stone-700">예약 시간대</p>
+            <p className="text-sm font-medium text-stone-700">예약 시간대 <span className="font-normal text-stone-500">· 테이블 이용 시간 {durationMinutes}분</span></p>
             <GlideSelect
               options={availableTimes}
               value={selectedTime}
@@ -222,7 +239,7 @@ export default function ReservationDialog({ selectedStore, page = false, open = 
               className="reservation-time-picker mt-3"
             />
             {timesError && <div role="alert" className="mt-2 flex items-center gap-3 text-xs text-[#a94444]"><span>{timesError}</span><button type="button" onClick={() => setTimesReloadKey((key) => key + 1)} className="font-semibold underline">다시 시도</button></div>}
-            {selectedPartySize && !timesLoading && !timesError && <p className="mt-2 text-xs text-stone-500">영업시간과 잔여석을 기준으로 표시합니다. 예약 접수 시 다시 확인합니다.</p>}
+            {selectedPartySize && !timesLoading && !timesError && <p className="mt-2 text-xs text-stone-500">{availableTimes.length ? "이용 시간 동안 비어 있는 테이블이 있는 시간대만 표시합니다." : "해당 날짜에 이 인원으로 예약할 수 있는 테이블이 없습니다. 다른 날짜나 인원을 선택해 주세요."}</p>}
           </div>
 
           {staleMenu && <p role="alert" className="mt-5 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
@@ -276,7 +293,7 @@ export default function ReservationDialog({ selectedStore, page = false, open = 
           <button type="button" onClick={handleReservationPreview} disabled={menuMissing || !selectedDate || !selectedPartySize || timesLoading || Boolean(timesError) || !availableTimes.includes(selectedTime)} className="mt-5 w-full rounded-full bg-[#dd6b6b] px-4 py-3 text-sm font-semibold text-white transition hover:bg-[#d15c5c] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#bf4f4f] disabled:cursor-not-allowed disabled:bg-stone-300 disabled:text-stone-600">
             예약 내용 확인
           </button>
-          <p className="mt-3 text-center text-xs leading-5 text-stone-500">다음 화면에서 내용을 확인한 뒤 예약을 접수할 수 있습니다.</p>
+          <p className="mt-3 text-center text-xs leading-5 text-stone-500">{settings.autoAssignSeats !== false ? "예약 확정 시 인원에 맞는 테이블을 자동으로 배정합니다." : "예약 확정 후 매장에서 테이블을 직접 배정합니다."}</p>
         </section>
     </div>
   );

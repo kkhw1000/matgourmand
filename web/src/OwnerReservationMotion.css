@@ -64,17 +64,65 @@
 }
 
 .owner-animated-reservations .animated-list__item {
+  display: block;
   padding: 0;
   background: none;
   box-shadow: none;
+  cursor: default;
 }
 
-.owner-animated-reservations .animated-list__item + .animated-list__item {
-  border-top: 1px solid #f5f5f4;
+.owner-animated-reservations .animated-list__item:hover,
+.owner-animated-reservations .animated-list__item:active {
+  filter: none;
 }
 
 .owner-animated-reservations .animated-list__rim {
   display: none;
+}
+
+.owner-arrival-countdown {
+  animation: owner-countdown-appear .28s ease-out both;
+}
+
+@keyframes owner-countdown-appear {
+  from { opacity: .5; transform: scale(.97); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .owner-reservation-table-row:hover {
+    box-shadow: inset 3px 0 #bc7468;
+    filter: brightness(.98);
+  }
+
+  .owner-animated-reservations .owner-reservation-card {
+    transition: border-color .18s ease, box-shadow .18s ease, transform .18s ease;
+  }
+
+  .owner-animated-reservations .owner-reservation-card:hover {
+    border-color: #c59e8d;
+    box-shadow: 0 3px 12px #79514318;
+    transform: translateY(-1px);
+  }
+}
+
+.owner-reservation-table-row[data-new-reservation] {
+  outline: 2px solid #9263ce;
+  outline-offset: -2px;
+}
+
+.owner-animated-reservations .owner-reservation-card[data-new-reservation] {
+  border-color: #9263ce;
+  box-shadow: inset 0 0 0 1px #9263ce;
+}
+
+[data-new-reservation-pulse] {
+  animation: owner-new-booking-glow 2.6s ease-in-out infinite;
+}
+
+@keyframes owner-new-booking-glow {
+  0%, 100% { box-shadow: inset 0 0 0 1px #9263ce; }
+  50% { box-shadow: inset 0 0 0 1px #7635c0, inset 0 0 12px #a775dd28; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -86,6 +134,17 @@
   }
 
   .owner-pill-tab[aria-selected="true"] .owner-pill-tab__label {
+    animation: none;
+  }
+
+  .owner-animated-reservations .owner-reservation-card,
+  .owner-animated-reservations .owner-reservation-card:hover {
+    transition: none;
+    transform: none;
+  }
+
+  .owner-arrival-countdown,
+  [data-new-reservation-pulse] {
     animation: none;
   }
 }

@@ -1,3 +1,4 @@
+import OwnerTimePicker from "./OwnerTimePicker";
 import { initialHours } from "./storeHours.js";
 import MenuThumbnail from "./MenuThumbnail";
 import { reservationMode, reservationModes } from "./reservationMode";
@@ -5,9 +6,6 @@ import { motion, useReducedMotion } from "motion/react";
 import { menuCategories, menuStatus, publicMenu } from "./menuData.js";
 import { useEffect, useRef, useState } from "react";
 import "./OwnerStoreSettings.css";
-import { createPortal } from "react-dom";
-import OwnerReservationDialog from "./OwnerReservationDialog";
-import useOwnerReservationActions from "./useOwnerReservationActions";
 import { isValidMenuPrice } from "./menuPrice.js";
 
 const days = ["월","화","수","목","금","토","일"];
@@ -28,7 +26,7 @@ function Icon({name}) {
 function normalize(store) {
   return {...store, thumbnail:store.thumbnail?.startsWith("bg-") ? "" : store.thumbnail || "",
     reservationMode:reservationMode(store).value,
-    capacityPerSlot:String(store.capacityPerSlot ?? ""),
+    autoAssignSeats:store.autoAssignSeats !== false,
     description:store.description || "", address:store.address || "", addressDetail:store.addressDetail || "",
     hours:store.hours?.length === 7 ? store.hours : initialHours, menu:(store.menu || []).map(item => ({...item,...menuStatus(item)}))};
 }
@@ -234,9 +232,9 @@ function MenuEditor({item,close,apply}) {
 }
 
 function DayHours({day,value,update}) {
-  const pause = value.breakStart !== "" || value.breakEnd !== "";
+  const pause = Boolean(value.breakStart || value.breakEnd);
   const [breaking,setBreaking] = useState(pause);
-  const field = (name,label) => <input aria-label={day+"요일 "+label} type="time" required value={value[name]} onChange={e => update({[name]:e.target.value})}/>;
+  const field = (name,label) => <OwnerTimePicker label={day+"요일 "+label} value={value[name]} onChange={time => update({[name]:time})}/>;
   return <div className="os-day">
     <div className="os-row"><b>{day}요일</b>
       <label><input type="checkbox" checked={value.closed} onChange={e => update({closed:e.target.checked})}/>정기 휴무</label>
@@ -260,37 +258,9 @@ function HoursSummary({hours}) {
   </div>)}</div>;
 }
 
-function RejectionMessages({session}) {
-  const {busyId,actionError,dialog,messages,closeDialog,loadMessageDialog,saveMessages} = useOwnerReservationActions(session);
-  const [notice,setNotice] = useState("");
-  const opener = useRef(null);
-  const restoreFocus = () => requestAnimationFrame(() => opener.current?.focus());
-  return <section className="mt-5">
-    <div className="os-row">
-      <div>
-        <h2>예약 거절 안내</h2>
-        <small>자주 사용하는 안내 문구는 매장 정보와 별도로 저장됩니다.</small>
-      </div>
-      <button type="button" ref={opener} aria-haspopup="dialog" disabled={busyId !== null}
-        onClick={() => { setNotice(""); loadMessageDialog("templates"); }}>
-        {busyId !== null && !dialog ? "문구 불러오는 중…" : "거절 안내 문구 관리"}
-      </button>
-    </div>
-    {!dialog && actionError && <p role="alert">{actionError}</p>}
-    {notice && <p role="status">{notice}</p>}
-    {dialog && createPortal(<OwnerReservationDialog dialog={dialog} messages={messages}
-      busy={busyId !== null} error={actionError}
-      onClose={() => { closeDialog(); restoreFocus(); }}
-      onSave={drafts => saveMessages(drafts, () => {
-        setNotice("거절 안내 문구를 저장했어요.");
-        restoreFocus();
-      })}/>,document.body)}
-  </section>;
-}
-
 const tabNames = ["매장 기본정보","메뉴 관리"];
 
-export default function OwnerStoreSettings({store,onSave,session}) {
+export default function OwnerStoreSettings({store,onSave}) {
   const [draft,setDraft] = useState(() => normalize(store));
   const [busy,setBusy] = useState(false);
   const [saving,setSaving] = useState(false);
@@ -310,10 +280,8 @@ export default function OwnerStoreSettings({store,onSave,session}) {
   const [hoursError,setHoursError] = useState("");
   const hoursPanel = useRef(null);
   const hours = hoursEdit ?? draft.hours;
-  const capacity = Number(draft.capacityPerSlot);
-  const validCapacity = Number.isSafeInteger(capacity) && capacity > 0;
   const dirty = [
-    ["thumbnail","address","addressDetail","description","reservationMode","capacityPerSlot"].some(key => draft[key] !== saved[key]) ||
+    ["thumbnail","address","addressDetail","description","reservationMode","autoAssignSeats"].some(key => draft[key] !== saved[key]) ||
       JSON.stringify(hours) !== JSON.stringify(saved.hours),
     draft.menu.length !== saved.menu.length || draft.menu.some((item,index) =>
       ["id","name","price","description","category","image","soldOut","visible"].some(key => item[key] !== saved.menu[index][key]))
@@ -338,11 +306,6 @@ export default function OwnerStoreSettings({store,onSave,session}) {
     setError(fields.menu ? 1 : 0,"");
   }
   function validHours() {
-    const missing = hoursPanel.current?.querySelector("input:invalid");
-    if (missing) {
-      setHoursError("영업시간과 휴식 시간의 빈칸을 채워 주세요.");
-      return missing.reportValidity();
-    }
     const invalid = hours.findIndex(h => !h.closed && (!h.open || !h.close || h.open >= h.close ||
       ((h.breakStart || h.breakEnd) && !(h.open < h.breakStart && h.breakStart < h.breakEnd && h.breakEnd < h.close))));
     if (invalid >= 0) {
@@ -361,11 +324,6 @@ export default function OwnerStoreSettings({store,onSave,session}) {
     setToast(null);
     if (tab === 0) {
       if (!draft.address.trim()) return setError(0,"매장 주소를 입력해 주세요.");
-      if (!validCapacity) {
-        setError(0,"최대 수용 인원은 1명 이상의 정수로 입력해 주세요.");
-        e.currentTarget.elements.capacityPerSlot.focus();
-        return;
-      }
       if (!validHours()) return;
     } else if (draft.menu.some(item => !isValidMenuPrice(item.price))) {
       return setError(1,"메뉴 가격은 100원 이상, 10원 단위로 입력해 주세요.");
@@ -373,7 +331,7 @@ export default function OwnerStoreSettings({store,onSave,session}) {
     setSaving(true);
     try {
       const profile = tab === 0;
-      const payload = profile ? {...draft,hours,capacityPerSlot:capacity,address:draft.address.trim(),addressDetail:draft.addressDetail.trim()} : draft;
+      const payload = profile ? {...draft,hours,address:draft.address.trim(),addressDetail:draft.addressDetail.trim()} : draft;
       const result = normalize(await onSave(payload,profile ? "profile" : "menu"));
       const merge = previous => profile ? {...result,menu:previous.menu} : {...previous,menu:result.menu};
       setDraft(merge);
@@ -428,8 +386,18 @@ export default function OwnerStoreSettings({store,onSave,session}) {
           {draft.reservationMode === "MENU_REQUIRED" && !publicMenu(saved.menu).some(item => !item.soldOut) &&
             <p role="status">현재 주문 가능한 메뉴가 없어 예약할 수 없습니다. 메뉴 관리에서 판매할 메뉴를 저장해 주세요.</p>}
         </section>
+        <section className="os-wide">
+          <div className="os-row">
+            <h2 id="assignment-title">좌석 자동배정</h2>
+            <button type="button" role="switch" aria-labelledby="assignment-title" aria-checked={draft.autoAssignSeats}
+              className="os-assignment-toggle" onClick={() => change({autoAssignSeats:!draft.autoAssignSeats})}>
+              <span aria-hidden="true" className="os-track"/>{draft.autoAssignSeats ? "ON" : "OFF"}
+            </button>
+          </div>
+          <small>{draft.autoAssignSeats ? "예약 확정 시 인원에 맞는 테이블을 자동으로 배정합니다." : "예약은 즉시 확정하고, 미배정 예약의 테이블은 점주가 직접 선택합니다."}</small>
+          <small>저장하면 신규 예약부터 적용됩니다. 기존 예약의 배정 상태는 유지됩니다.</small>
+        </section>
       </fieldset>
-      <RejectionMessages session={session}/>
       <fieldset className="mt-5" disabled={saving}>
         <section>
           <h2><Icon name="store"/>매장 프로필</h2>
@@ -442,14 +410,6 @@ export default function OwnerStoreSettings({store,onSave,session}) {
           <h2><Icon name="pin"/>매장 정보</h2>
           <label>매장 주소<input required value={draft.address} onChange={e => change({address:e.target.value})}/></label>
           <input aria-label="상세 주소" placeholder="상세 주소 (층, 호수 등)" value={draft.addressDetail} onChange={e => change({addressDetail:e.target.value})}/>
-          <label htmlFor="os-capacity">최대 수용 인원</label>
-          <div className="os-capacity">
-            <input id="os-capacity" name="capacityPerSlot" type="number" required min="1" step="1" inputMode="numeric"
-              aria-describedby="os-capacity-note" aria-invalid={!validCapacity} value={draft.capacityPerSlot}
-              onChange={e => change({capacityPerSlot:e.target.value})}/>
-            <span>명</span>
-          </div>
-          <small id="os-capacity-note">같은 시각에 시작하는 예약을 합산해 받을 수 있는 최대 인원입니다.</small>
           <div className="os-row os-rule">
             <h2><Icon name="clock"/>운영시간</h2>
             {hoursEdit ? <div className="os-actions">
@@ -510,7 +470,6 @@ export default function OwnerStoreSettings({store,onSave,session}) {
       <p>{reservationMode(draft).label} · {reservationMode(draft).description}</p>
       <p className="os-description">{draft.description}</p>
       <p>{draft.address} {draft.addressDetail}</p>
-      <p>예약 시작 시각별 최대 수용 인원 · {validCapacity ? capacity+"명" : "입력 확인 필요"}</p>
       <h2 className="os-rule">운영시간</h2><HoursSummary hours={hours}/>
       <h2 className="os-rule">메뉴</h2><MenuList items={publicMenu(draft.menu)}/>
     </Modal>}
