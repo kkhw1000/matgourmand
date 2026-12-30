@@ -1,11 +1,12 @@
-.owner-settings .os-time .os-clock-button {
+.owner-settings .os-time .os-clock-button, .owner-reservation-edit .os-clock-button {
   min-width:0; min-height:42px; padding:8px 6px; gap:8px;
   border:1px solid #e2d6cd; border-radius:12px; background:#fffcfa;
   font-size:15px; font-weight:650; letter-spacing:.01em; font-variant-numeric:tabular-nums;
 }
-.owner-settings .os-clock-button svg {color:#986a59}
-.owner-settings .os-clock-button:is(:hover,[aria-expanded=true]) {background:#fff4ec;border-color:#b35b50;color:#973936}
-.owner-settings .otp-popup {
+:is(.owner-settings,.owner-reservation-edit) .os-clock-button svg {color:#986a59;width:18px;height:18px;flex:none}
+:is(.owner-settings,.owner-reservation-edit) .os-clock-button:is(:hover,[aria-expanded=true]) {background:#fff4ec;border-color:#b35b50;color:#973936}
+.owner-reservation-edit .os-clock-button {display:flex;align-items:center;justify-content:flex-start;width:100%;min-height:44px;padding-inline:12px;background:#fff;border-color:#d6d3d1}
+:is(.owner-settings,.owner-reservation-edit) .otp-popup {
   position:fixed; z-index:150; margin:0; width:min(304px,calc(100vw - 20px)); max-height:calc(100dvh - 20px);
   padding:16px; overflow:auto; overscroll-behavior:contain; background:#fffdfa; border:1px solid #eaded6;
   border-radius:20px; color:#2c2420; box-shadow:0 16px 46px #49261921,0 3px 12px #4926190c;
@@ -21,9 +22,10 @@
 .otp-list [role=option]:hover {background:#f7e3d7}
 .otp-list [aria-selected=true],.otp-list [aria-selected=true]:hover {background:#a94444;color:white;font-weight:700}
 .otp-quick {grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:12px 0}
-.owner-settings .otp-popup button {min-height:40px;padding:6px 2px;border-color:#eaded6}
-.owner-settings .otp-quick button {font-size:13px;min-height:36px}
-.owner-settings .otp-quick button[aria-pressed=true] {color:#943733;background:#ffede4;border-color:#d59686}
-.owner-settings .otp-popup .os-primary {background:#a94444;border-color:#a94444}
-.owner-settings .otp-popup .os-primary:hover {background:#913737}
-.owner-settings .otp-popup {inset:auto}
+:is(.owner-settings,.owner-reservation-edit) .otp-popup button {min-height:40px;padding:6px 2px;border-color:#eaded6}
+.owner-reservation-edit .otp-popup button {font-weight:650;border:1px solid #eaded6;border-radius:11px;background:white}
+:is(.owner-settings,.owner-reservation-edit) .otp-quick button {font-size:13px;min-height:36px}
+:is(.owner-settings,.owner-reservation-edit) .otp-quick button[aria-pressed=true] {color:#943733;background:#ffede4;border-color:#d59686}
+:is(.owner-settings,.owner-reservation-edit) .otp-popup .os-primary {background:#a94444;border-color:#a94444;color:white}
+:is(.owner-settings,.owner-reservation-edit) .otp-popup .os-primary:hover {background:#913737}
+:is(.owner-settings,.owner-reservation-edit) .otp-popup {inset:auto}

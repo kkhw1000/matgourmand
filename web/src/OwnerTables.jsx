@@ -1,10 +1,36 @@
 import { useState } from "react";
 import { defaultMinimum, fixedTables, tableCapacity, validMinimum } from "./tableCapacity.js";
+import { customTableNames, defaultTableName } from "./tableNames.js";
 
 const durations = [60, 90, 120, 150];
 const step = "size-11 rounded-xl bg-[#fff2eb] text-xl font-semibold text-[#993d3d] hover:bg-[#fce2d5] disabled:opacity-40";
 const card = "rounded-3xl border border-[#eee2d8] bg-white p-5 sm:p-7";
 const isQuantity = n => Number.isSafeInteger(n) && n >= 0;
+
+function TableNameInputs({ seats, quantity, names, onChange }) {
+  const [expanded, setExpanded] = useState(false);
+  return (
+    <details className="w-full rounded-xl bg-[#fffaf6] px-3 sm:px-4" onToggle={e => setExpanded(e.currentTarget.open)}>
+      <summary className="cursor-pointer py-3 text-sm font-semibold text-stone-700">
+        {seats}인용 테이블 이름 수정 <span className="font-normal text-stone-500">({quantity}개)</span>
+      </summary>
+      {expanded && <div className="grid grid-cols-1 gap-2 pb-3 sm:grid-cols-2">
+        {Array.from({ length: quantity }, (_, index) => {
+          const number = index + 1;
+          const key = seats + ":" + number;
+          const defaultName = defaultTableName(seats, number);
+          return <label key={key} className="min-w-0 text-xs font-medium text-stone-600">
+            {seats}인용 {number}번
+            <input type="text" id={`table-name-${seats}-${number}`} value={names[key] ?? defaultName} placeholder={defaultName}
+              aria-label={seats + "인용 " + number + "번 테이블 이름"}
+              onChange={e => onChange(key, e.target.value)}
+              className="mt-1 block min-h-11 w-full min-w-0 rounded-xl border border-stone-300 bg-white px-3 text-sm text-stone-900 focus:outline-2 focus:outline-[#a94444]"/>
+          </label>;
+        })}
+      </div>}
+    </details>
+  );
+}
 
 export default function OwnerTables({ store, onSave }) {
   const initialDuration = store.durationMinutes ?? 120;
@@ -19,6 +45,7 @@ export default function OwnerTables({ store, onSave }) {
     setError("");
   }
   const [rows, setRows] = useState(() => fixedTables(store.tableTypes));
+  const [names, setNames] = useState(() => store.tableNames ?? {});
   const [newSize, setNewSize] = useState(null);
   const [sizeError, setSizeError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -27,11 +54,16 @@ export default function OwnerTables({ store, onSave }) {
   const tableTypes = rows.map(({ seats, quantity, minGuests }) => ({ seats, minGuests: Number(minGuests), quantity: quantity === "" ? NaN : Number(quantity) }));
   const count = tableTypes.reduce((sum, row) => sum + row.quantity, 0);
   const total = tableCapacity(tableTypes);
-  const valid = tableTypes.every(row => isQuantity(row.quantity)) && isQuantity(total);
+  const valid = tableTypes.every(row => isQuantity(row.quantity) && row.quantity <= 10000) && isQuantity(total);
   const validMinimums = tableTypes.every(validMinimum);
   const original = fixedTables(store.tableTypes);
-  const dirty = durationMinutes !== initialDuration || tableTypes.length !== original.length || tableTypes.some((row, index) => row.quantity !== original[index].quantity || row.minGuests !== original[index].minGuests)
+  const typesDirty = tableTypes.length !== original.length || tableTypes.some((row, index) => row.seats !== original[index].seats || row.quantity !== original[index].quantity || row.minGuests !== original[index].minGuests)
     || (total > 0 && total !== store.capacityPerSlot);
+  const normalizedNames = customTableNames(names, tableTypes);
+  const originalNames = customTableNames(store.tableNames, original);
+  const namesDirty = Object.keys(normalizedNames).length !== Object.keys(originalNames).length ||
+    Object.entries(normalizedNames).some(([key, name]) => originalNames[key] !== name);
+  const dirty = typesDirty || namesDirty || durationMinutes !== initialDuration;
   const legacy = !store.tableTypes?.length && !dirty;
 
   function cancelSize() {
@@ -55,13 +87,25 @@ export default function OwnerTables({ store, onSave }) {
     setRows(rows.map(row => row.seats === seats ? { ...row, ...changes } : row));
   }
 
+  function updateName(key, name) {
+    setError("");
+    setSaved(false);
+    setNames(current => ({ ...current, [key]: name }));
+  }
+
   async function save(event) {
     event.preventDefault();
     if (busy || newSize !== null || !dirty || !valid || !validMinimums || !validDuration || !total) return;
     setBusy(true);
     setError("");
     try {
-      await onSave({ tableTypes, durationMinutes }, "tables");
+      const changes = {
+        ...(typesDirty ? { tableTypes } : {}),
+        ...(namesDirty ? { tableNames: normalizedNames } : {}),
+        ...(durationMinutes !== initialDuration ? { durationMinutes } : {})
+      };
+      const updated = await onSave(changes, "tables");
+      setNames(updated.tableNames ?? {});
       setSaved(true);
     } catch (err) {
       setError(err.message);
@@ -79,6 +123,7 @@ export default function OwnerTables({ store, onSave }) {
           <section className={card}>
             <h2 className="text-xl font-bold">테이블 구성</h2>
             <p className="mt-2 mb-3 text-sm text-stone-600">종류별로 테이블 수를 입력하세요. 사용하지 않는 종류는 0개로 두세요.</p>
+            <p className="mb-3 text-sm text-stone-600">각 종류의 이름 수정 메뉴에서 원하는 테이블명을 입력하세요. 비워 두면 기본 이름을 사용합니다.</p>
             {rows.map(({ seats, quantity, minGuests }, index) => {
               const invalidMinimum = !validMinimum(tableTypes[index]);
               const n = tableTypes[index].quantity;
@@ -90,7 +135,7 @@ export default function OwnerTables({ store, onSave }) {
                   </div>
                   <div className="flex items-center gap-2">
                     <button type="button" aria-label={`${seats}인용 수량 줄이기`} className={step} disabled={!isQuantity(n) || !n} onClick={() => update(seats, { quantity: n - 1 })}>−</button>
-                    <input id={`quantity-${seats}`} aria-label={`${seats}인용 테이블 수량`} className="h-11 w-16 rounded-xl border border-stone-300 text-center font-semibold tabular-nums focus:outline-2 focus:outline-[#a94444] [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none" type="number" inputMode="numeric" required min="0" value={quantity} onChange={e => update(seats, { quantity: e.target.value })}/>
+                    <input id={`quantity-${seats}`} aria-label={`${seats}인용 테이블 수량`} className="h-11 w-16 rounded-xl border border-stone-300 text-center font-semibold tabular-nums focus:outline-2 focus:outline-[#a94444] [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none" type="number" inputMode="numeric" required min="0" max="10000" value={quantity} onChange={e => update(seats, { quantity: e.target.value })}/>
                     <button type="button" aria-label={`${seats}인용 수량 늘리기`} className={step} onClick={() => update(seats, { quantity: isQuantity(n) ? n + 1 : 1 })}>＋</button>
                   </div>
                   <label className="flex w-full items-center justify-between gap-2 text-sm text-stone-700 sm:w-auto">
@@ -104,6 +149,7 @@ export default function OwnerTables({ store, onSave }) {
                     </span>
                   </label>
                   {invalidMinimum && <p role="alert" className="w-full text-sm text-red-800">최소 이용 인원은 1명부터 {seats}명까지 정수로 입력해 주세요.</p>}
+                  {isQuantity(n) && n > 0 && n <= 10000 && <TableNameInputs seats={seats} quantity={n} names={names} onChange={updateName} />}
                 </div>
               );
             })}
@@ -160,7 +206,7 @@ export default function OwnerTables({ store, onSave }) {
               </label>}
               {!validDuration && <p role="alert" className="mt-2 text-sm text-red-800">1~1,440분 사이의 정수를 입력해 주세요.</p>}
             </div>
-            {!valid && <p role="alert" className="mt-3 text-sm text-red-800">수량은 0 이상의 정수로 입력해 주세요.</p>}
+            {!valid && <p role="alert" className="mt-3 text-sm text-red-800">수량은 0~10,000 사이의 정수로 입력해 주세요.</p>}
             {valid && !total && !legacy && <p role="alert" className="mt-3 text-sm text-red-800">테이블을 1개 이상 설정해 주세요.</p>}
             {error && <p role="alert" className="mt-3 text-sm text-red-800">{error}</p>}
             {saved && !dirty && <p role="status" className="mt-3 text-sm text-emerald-800">변경 사항을 저장했습니다.</p>}

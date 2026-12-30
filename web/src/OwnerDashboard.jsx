@@ -7,7 +7,7 @@ import { dashboardDate, getDashboardTimeline, getOwnerDashboardReservations } fr
 const card = "min-w-0 rounded-[1.5rem] border border-[#efe2d8] bg-white p-5 sm:p-6";
 const quiet = "text-sm leading-6 text-stone-600";
 
-export default function OwnerDashboard({ reservations, loading, error, retry, hasStore, capacity, weeklyHours, onOpenReservation }) {
+export default function OwnerDashboard({ stores = [], reservations, loading, error, retry, hasStore, capacity, weeklyHours, onOpenReservation }) {
   const [now, setNow] = useState(() => new Date());
 
   useEffect(() => {
@@ -176,7 +176,7 @@ export default function OwnerDashboard({ reservations, loading, error, retry, ha
                       {time > now.getTime() && (selected || i === 0) && <small>{Math.ceil((time-now.getTime())/60000)}분 후</small>}
                     </time>
                     <span>
-                      <b>{r.walkIn ? "현장 손님" : r.customerName + " 님"}</b><small>{tableLabel(r)}</small>
+                      <b>{r.walkIn ? "현장 손님" : r.customerName + " 님"}</b><small>{tableLabel(r, stores.find(store => String(store.id) === String(r.storeId)))}</small>
                       {r.storeName && <small>{r.storeName}</small>}
                       <small>{r.requestNote?.trim() || "요청사항 없음"}</small>
                     </span>
@@ -200,7 +200,7 @@ export default function OwnerDashboard({ reservations, loading, error, retry, ha
               {!detail.walkIn && <><dt>전화번호</dt><dd>{detail.customerPhone || "등록된 번호 없음"}</dd></>}
               <dt>방문 일시</dt><dd>{formatReservationVisit(detail)}</dd>
               <dt>방문 인원</dt><dd>{detail.partySize}명</dd>
-              <dt>배정 테이블</dt><dd>{tableLabel(detail)}</dd>
+              <dt>배정 테이블</dt><dd>{tableLabel(detail, stores.find(store => String(store.id) === String(detail.storeId)))}</dd>
               <dt>매장</dt><dd>{detail.storeName || "매장 정보 없음"}</dd>
               <dt>요청사항</dt><dd>{detail.requestNote?.trim() || "요청사항 없음"}</dd>
             </dl>}

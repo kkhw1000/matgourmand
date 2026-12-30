@@ -3,16 +3,18 @@ import OwnerWalkIn from "./OwnerWalkIn";
 import { filterReservations, groupReservationsByDate } from "./ownerFilters.js";
 import { arrivalInfo, availableTables, formatSeoulDate, needsTable, needsRequestConfirmation, newReservationInfo, reservationHighlightInfo } from "./ownerBookingRules.js";
 import { requestConfirmationPrefix, requestConfirmationKey, requestConfirmationStored, storeRequestConfirmation } from "./ownerRequestConfirmation.js";
-import { tableLabel, reservationVisitParts, tableWarning } from "./OwnerReservationDetails";
+import { tableLabel, reservationVisitParts, reservationSourceLabel, tableWarning } from "./OwnerReservationDetails";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useReducedMotion } from "motion/react";
-import { apiRequest, authHeaders } from "./api";
 import AnimatedList from "./AnimatedList";
 import CountUp from "./CountUp";
 import FadeContent from "./FadeContent";
 import OwnerDashboard from "./OwnerDashboard";
 import OwnerReservationDialog from "./OwnerReservationDialog";
+import OwnerTableStatusDialog from "./OwnerTableStatusDialog";
+import { tableKey } from "./tableNames.js";
 import useOwnerReservationActions from "./useOwnerReservationActions";
+import useOwnerReservations from "./useOwnerReservations";
 import "./OwnerReservationMotion.css";
 
 const arrivals = {
@@ -45,10 +47,10 @@ function tabFor(row, now) {
     ? { ...tab, label: "예약 확정" } : tab;
 }
 
-function ReservationTableValue({ reservation }) {
+function ReservationTableValue({ reservation, store }) {
   return needsTable(reservation)
     ? <span className="rounded-full bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-950">배정 대기</span>
-    : <span className="text-sm font-semibold text-stone-700">{tableLabel(reservation)}</span>;
+    : <span className="text-sm font-semibold text-stone-700 [overflow-wrap:anywhere]">{tableLabel(reservation, store)}</span>;
 }
 
 function firstRequestLine(note) {
@@ -88,6 +90,7 @@ function ReservationGroupHeading({ group, count, headingId, spaced }) {
 }
 
 const reservationsPerPage = 15;
+const lastRefreshFormat = new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", month: "long", day: "numeric", hour: "numeric", minute: "2-digit" });
 const paginationButtonClass = "min-h-11 min-w-11 rounded-full border px-2.5 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a94444]";
 const inactivePaginationButtonClass = `${paginationButtonClass} border-stone-300 hover:bg-stone-100 disabled:cursor-default disabled:opacity-45 disabled:hover:bg-transparent`;
 
@@ -106,16 +109,15 @@ function getPageNumbers(page, pageCount) {
 
 export default function OwnerHomePage({ stores, session, loading, error, retry, header, dashboard }) {
   const [walkIn, setWalkIn] = useState(false);
+  const [tableStoreId, setTableStoreId] = useState(null);
   const [selectedTab, setSelectedTab] = useState(0);
   const [requestedPage, setRequestedPage] = useState(1);
-  const [reservations, setReservations] = useState([]);
-  const [reservationsLoading, setReservationsLoading] = useState(true);
-  const [reservationsError, setReservationsError] = useState("");
-  const [reloadReservations, setReloadReservations] = useState(0);
+  const { reservations, setReservations, refreshing, reservationsError, lastSuccessfulAt, refreshReservations, beginMutation } = useOwnerReservations(stores, session, loading, error);
   const [confirmedRequestKeys, setConfirmedRequestKeys] = useState(() => new Set());
   const prefersReducedMotion = useReducedMotion();
-  const { busyId, actionError, dialog, openDialog, closeDialog, updateReservation } = useOwnerReservationActions(session, setReservations);
+  const { busyId, actionError, actionMessage, clearActionFeedback, dialog, openDialog, closeDialog, updateReservation } = useOwnerReservationActions(session, reservations, setReservations, beginMutation);
   const openerRef = useRef(null);
+  const tableOpenerRef = useRef(null);
   const headingRef = useRef(null);
   const scrollOnPageChangeRef = useRef(false);
   const tabListRef = useRef(null);
@@ -131,6 +133,8 @@ export default function OwnerHomePage({ stores, session, loading, error, retry, 
     if (!dashboard) {
       setSelectedTab(0);
       setRequestedPage(1);
+    } else {
+      setTableStoreId(null);
     }
     mainRef.current?.focus({ preventScroll: true });
     window.scrollTo({ top: 0 });
@@ -155,32 +159,11 @@ export default function OwnerHomePage({ stores, session, loading, error, retry, 
     return () => observer.disconnect();
   }, [dashboard, selectedTab]);
 
-  useEffect(() => {
-    if (loading || error || stores.length === 0) return;
-    const controller = new AbortController();
-    setReservationsLoading(true);
-    setReservationsError("");
-    Promise.all(stores.map((store) => apiRequest(`/api/stores/${encodeURIComponent(store.id)}/reservations`, {
-      headers: authHeaders(session),
-      signal: controller.signal
-    })))
-      .then((lists) => {
-        if (!controller.signal.aborted) {
-          setNow(Date.now());
-          setReservations(lists.flat().sort((a, b) => new Date(a.reservationTime) - new Date(b.reservationTime)));
-        }
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) setReservationsError("예약을 불러오지 못했어요.");
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setReservationsLoading(false);
-      });
-    return () => controller.abort();
-  }, [stores, session, loading, error, reloadReservations]);
-
   const selectedStatus = reservationTabs[selectedTab].status;
   const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    if (lastSuccessfulAt !== null) setNow(Date.now());
+  }, [lastSuccessfulAt]);
   useEffect(() => {
     const refresh = () => setNow(Date.now());
     let boundary = Date.parse(`${formatSeoulDate(now)}T00:00:00+09:00`) + 86400000;
@@ -205,6 +188,8 @@ export default function OwnerHomePage({ stores, session, loading, error, retry, 
   const [unconfirmedOnly, setUnconfirmedOnly] = useState(false);
   const [filters, setFilters] = useState(defaultFilters);
   const filtered = waitingOnly || unconfirmedOnly || filters.period !== "전체 기간" || !!filters.query.trim();
+  const defaultPeriodLabel = unconfirmedOnly || selectedStatus === "SEATED" ? "전체 기간"
+    : selectedStatus === "ALL" && !waitingOnly ? "오늘부터 · 이용 중 전체" : "전체 기간 · 오늘부터";
   function changeFilter(changes) {
     if (changes.period) setArrivalGroup(null);
     setRequestedPage(1);
@@ -268,6 +253,8 @@ export default function OwnerHomePage({ stores, session, loading, error, retry, 
   const warnings = new Map(reservations.filter(row => ["SEATED", "CONFIRMED"].includes(row.status))
     .map(row => [row.id, tableWarning(row, reservations, now)]).filter(([, warning]) => warning));
   const storeFor = row => stores.find(store => String(store.id) === String(row.storeId));
+  const tableStore = stores.find(store => store.id === tableStoreId);
+  const occupiedTables = store => reservations.filter(row => row.status === "SEATED" && storeFor(row) === store);
   useEffect(() => {
     function refresh(event) {
       if (event.key?.startsWith(requestConfirmationPrefix)) {
@@ -279,14 +266,13 @@ export default function OwnerHomePage({ stores, session, loading, error, retry, 
         });
         return;
       }
-      if (event.key !== "matgourmand-demo-v1") return;
-      setReloadReservations(key => key + 1);
-      closeDialog();
     }
     window.addEventListener("storage", refresh);
     return () => window.removeEventListener("storage", refresh);
-  }, [closeDialog]);
-  const isLoadingReservations = loading || (!error && stores.length > 0 && reservationsLoading);
+  }, []);
+  const isLoadingReservations = loading || (!error && stores.length > 0 && refreshing && lastSuccessfulAt === null);
+  const initialReservationsError = lastSuccessfulAt === null ? reservationsError : "";
+  const refreshError = lastSuccessfulAt !== null ? reservationsError : "";
   const reservationCount = visibleReservations.length;
   const pageCount = Math.max(1, Math.ceil(reservationCount / reservationsPerPage));
   const page = Math.min(requestedPage, pageCount);
@@ -296,7 +282,7 @@ export default function OwnerHomePage({ stores, session, loading, error, retry, 
   const pageReservations = dateGroups.flatMap(group => group.rows).slice(pageStart, pageStart + reservationsPerPage);
   const pageGroups = groupReservationsByDate(pageReservations, now);
   const pageGroupStarts = new Map(pageGroups.map(group => [group.rows[0].id, group]));
-  const hasLoadedReservations = !isLoadingReservations && !error && !reservationsError;
+  const hasLoadedReservations = !isLoadingReservations && !error && !initialReservationsError;
 
   useEffect(() => {
     if (hasLoadedReservations && requestedPage !== page) setRequestedPage(page);
@@ -336,9 +322,13 @@ export default function OwnerHomePage({ stores, session, loading, error, retry, 
   };
 
   const closeReservationDialog = () => {
-
     closeDialog();
-    restoreDialogFocus();
+    if (!tableStore) restoreDialogFocus();
+  };
+
+  const closeTableStatus = () => {
+    setTableStoreId(null);
+    requestAnimationFrame(() => tableOpenerRef.current?.focus({ preventScroll: true }));
   };
 
   const restoreDialogFocus = () => {
@@ -358,18 +348,20 @@ export default function OwnerHomePage({ stores, session, loading, error, retry, 
       <div className="mx-auto max-w-6xl px-4 pb-14 pt-5 sm:px-6 lg:px-8">
         {header}
         <main ref={mainRef} tabIndex={-1} className="mt-5 outline-none">
-          {dashboard ? (
+          {dashboard ? (<>
+            {refreshError && <p role="alert" className="mb-3 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900">예약 목록 새로고침에 실패했어요. 마지막 조회 결과를 표시합니다.</p>}
             <OwnerDashboard
+              stores={stores}
               weeklyHours={stores[0]?.hours}
               capacity={stores[0]?.capacityPerSlot ?? null}
               reservations={reservations}
               loading={isLoadingReservations}
-              error={error ? "매장 정보를 불러오지 못했어요." : reservationsError}
-              retry={error ? retry : () => setReloadReservations((key) => key + 1)}
+              error={error ? "매장 정보를 불러오지 못했어요." : initialReservationsError}
+              retry={error ? retry : refreshReservations}
               hasStore={stores.length > 0}
               onOpenReservation={confirmRequest}
             />
-          ) : <>
+          </>) : <>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               {stores.length === 1 && <p className="mb-1 text-sm font-semibold text-[#974340]">{stores[0].name}</p>}
@@ -377,41 +369,47 @@ export default function OwnerHomePage({ stores, session, loading, error, retry, 
             </div>
             <button type="button" aria-haspopup="dialog" disabled={!hasLoadedReservations || !stores.length}
               className="min-h-11 rounded-full bg-[#a94444] px-4 text-sm font-semibold text-white hover:bg-[#903939] disabled:opacity-50"
-              onClick={() => { setNow(Date.now()); setWalkIn(true); }}>＋ 현장 손님 등록</button>
+              onClick={() => { setNow(Date.now()); setWalkIn(true); }}>＋ 손님 직접 등록</button>
           </div>
           {walkIn && stores.length > 0 && <OwnerWalkIn stores={stores} session={session} reservations={reservations}
-            now={now} onClose={() => setWalkIn(false)} onCreated={created => {
+            now={now} beginMutation={beginMutation} onClose={() => setWalkIn(false)} onCreated={created => {
               setReservations(rows => [...rows, created].sort((a, b) => Date.parse(a.reservationTime) - Date.parse(b.reservationTime)));
               setWalkIn(false);
               resetFilters();
               openReservationDetails(created);
             }}/>}
           {hasLoadedReservations && stores.map(store => {
-            const occupied = reservations.filter(row => row.status === "SEATED" && storeFor(row) === store);
+            const occupied = occupiedTables(store);
             const types = (store.tableTypes ?? []).filter(type => type.quantity > 0);
             if (!types.length) return null;
-            return <details key={store.id} className="mt-5 rounded-3xl border border-stone-200 bg-white p-5">
-              <summary className="cursor-pointer font-semibold">{stores.length > 1 && `${store.name} · `}현재 사용 중 <span className="text-[#a94444]">{occupied.length} / {types.reduce((sum, t) => sum + t.quantity, 0)}개</span>
-                {occupied.some(row => warnings.has(row.id)) && <span className="ml-2 text-sm text-amber-900">퇴점 확인 필요</span>}
-              </summary>
-              <p className="mt-2 text-sm text-stone-600">현재 입장한 팀 기준입니다. 사용 중인 테이블을 선택하면 배정 변경과 퇴점 처리가 가능합니다.</p>
-              <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
-                {types.map(({ seats, quantity }) => Array.from({ length: quantity }, (_, index) => {
-                  const row = occupied.find(item => item.tableSeats === seats && item.tableNumber === index + 1);
-                  return <button key={seats + "-" + index} disabled={!row} onClick={event => { openerRef.current = event.currentTarget; openReservationDetails(row); }}
-                    className="rounded-xl bg-blue-50 p-3 text-left text-sm font-semibold text-blue-900 disabled:bg-stone-50 disabled:text-stone-600">
-                    {seats}인용 {index + 1}번
-                    <span className="block font-normal">{row ? "사용 중 · " + (row.walkIn ? "현장 손님 " + row.partySize + "명" : row.customerName + "님") : "비어 있음"}</span>
-                    {warnings.has(row?.id) && <span className="block text-amber-900">{warnings.get(row.id)}</span>}
-                  </button>;
-                }))}
-              </div>
-            </details>;
+            return <button type="button" key={store.id} aria-haspopup="dialog" onClick={event => {
+              tableOpenerRef.current = event.currentTarget;
+              setNow(Date.now());
+              setTableStoreId(store.id);
+            }} className="mt-5 flex w-full items-center justify-between gap-3 rounded-3xl border border-stone-200 bg-white p-4 text-left hover:border-[#c58b80] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a94444] sm:p-5">
+              <span className="min-w-0">
+                <span className="block font-semibold">{stores.length > 1 && `${store.name} · `}현재 사용 중 <span className="text-[#a94444]">{occupied.length} / {types.reduce((sum, t) => sum + t.quantity, 0)}개</span></span>
+                {occupied.some(row => warnings.has(row.id)) && <span className="mt-1 block text-sm font-semibold text-amber-900">퇴점 확인 필요</span>}
+              </span>
+              <span className="flex shrink-0 items-center gap-1 text-xs font-semibold text-[#974340] sm:text-sm">
+                테이블 현황 <svg aria-hidden="true" className="size-4" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7"><path d="m7 5 5 5-5 5" strokeLinecap="round" strokeLinejoin="round"/></svg>
+              </span>
+            </button>;
           })}
           {!dialog && actionError && <p role="alert" className="mt-3 text-sm text-red-800">{actionError}</p>}
 
           <section aria-labelledby="owner-reservation-overview-title" className="mt-7">
-            <h2 ref={headingRef} id="owner-reservation-overview-title" tabIndex={-1} className="mb-4 scroll-mt-5 text-xl font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a94444]">예약 현황</h2>
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+              <h2 ref={headingRef} id="owner-reservation-overview-title" tabIndex={-1} className="scroll-mt-5 text-xl font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a94444]">예약 현황</h2>
+              {stores.length > 0 && !error && <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <p className="text-xs text-stone-600 tabular-nums">마지막 조회 성공 {lastSuccessfulAt === null ? "—" : <time dateTime={new Date(lastSuccessfulAt).toISOString()}>{lastRefreshFormat.format(lastSuccessfulAt)}</time>}</p>
+                <button type="button" aria-label="예약 목록 새로고침" disabled={loading || refreshing} onClick={refreshReservations}
+                  className="min-h-11 rounded-full border border-stone-300 bg-white px-4 text-sm font-semibold text-stone-700 hover:bg-stone-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a94444] disabled:opacity-60">
+                  {refreshing ? "조회 중…" : "새로고침"}
+                </button>
+              </div>}
+            </div>
+            {refreshError && <p role="alert" className="mb-4 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900">예약 목록 새로고침에 실패했어요. 마지막 조회 결과를 표시합니다.</p>}
             {hasLoadedReservations && stores.length > 0 && (
               <div role="group" aria-label="오늘 방문 현황" className="mb-4">
                 <p className="mb-2 text-sm font-semibold text-stone-700">오늘 방문 현황</p>
@@ -444,9 +442,9 @@ export default function OwnerHomePage({ stores, session, loading, error, retry, 
             <div role="search" aria-label="예약 검색" className="mb-4 flex flex-wrap items-center gap-2">
               <div className="flex w-full flex-wrap gap-1.5 sm:w-auto" role="group" aria-label="방문 날짜">
                 {["전체 기간", "오늘", "내일", "이번 주"].map(period => (
-                  <button key={period} type="button" aria-pressed={period === filters.period} aria-label={period === "전체 기간" && !unconfirmedOnly ? "전체 기간, 오늘부터" : undefined}
+                  <button key={period} type="button" aria-pressed={period === filters.period}
                     className="min-h-10 rounded-xl border border-stone-200 bg-white px-2.5 text-sm font-semibold text-stone-700 aria-pressed:border-[#a94444] aria-pressed:bg-[#fff1eb] aria-pressed:text-[#913838]"
-                    onClick={() => changeFilter({ period, startDate: "", endDate: "" })}>{period === "전체 기간" && !unconfirmedOnly ? "전체 기간 · 오늘부터" : period}</button>
+                    onClick={() => changeFilter({ period, startDate: "", endDate: "" })}>{period === "전체 기간" ? defaultPeriodLabel : period}</button>
                 ))}
                 <OwnerCalendar value={filters.period === "기간 선택" ? { startDate: filters.startDate, endDate: filters.endDate } : null} now={now}
                   onChange={range => changeFilter(range ? { period: "기간 선택", ...range } : { period: "전체 기간", startDate: "", endDate: "" })}/>
@@ -479,10 +477,10 @@ export default function OwnerHomePage({ stores, session, loading, error, retry, 
                 {index === selectedTab && <>
                   {isLoadingReservations ? (
                     <p role="status" className="py-4 text-center text-sm text-stone-600">예약을 불러오는 중입니다…</p>
-                  ) : error || reservationsError ? (
+                  ) : error || initialReservationsError ? (
                     <div className="py-4 text-center">
-                      <p role="alert" className="text-sm text-red-700">{error ? "매장 정보를 불러오지 못해 예약 현황을 확인할 수 없어요." : reservationsError}</p>
-                      <button type="button" onClick={error ? retry : () => setReloadReservations((key) => key + 1)} className="mt-3 rounded-full border border-stone-300 px-4 py-2 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a94444]">다시 시도</button>
+                      <p role="alert" className="text-sm text-red-700">{error ? "매장 정보를 불러오지 못해 예약 현황을 확인할 수 없어요." : initialReservationsError}</p>
+                      <button type="button" onClick={error ? retry : refreshReservations} className="mt-3 rounded-full border border-stone-300 px-4 py-2 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a94444]">다시 시도</button>
                     </div>
                   ) : !reservationCount && unconfirmedOnly && unconfirmed.size === 0 ? (
                     <div className="py-4 text-center">
@@ -547,11 +545,11 @@ export default function OwnerHomePage({ stores, session, loading, error, retry, 
                                     <td className="px-3 py-3 font-semibold tabular-nums">{reservation.partySize}명</td>
                                     <td className="px-3 py-3 [overflow-wrap:anywhere]">
                                       {customer}{stores.length > 1 && ` · ${reservation.storeName}`}
-                                      <span className="block text-xs text-stone-500">#{reservation.id}</span>
+                                      <span className="block text-xs text-stone-500">{reservationSourceLabel(reservation)} · #{reservation.id}</span>
                                       <NewReservationBadge info={received} />
                                       {warnings.has(reservation.id) && <span className="mt-1 block text-xs font-semibold text-amber-900">{warnings.get(reservation.id)}</span>}
                                     </td>
-                                    <td className="px-3 py-3"><ReservationTableValue reservation={reservation} /></td>
+                                    <td className="px-3 py-3"><ReservationTableValue reservation={reservation} store={storeFor(reservation)} /></td>
                                     <td className="px-3 py-3">{requestLine ? <span className="owner-request-preview block truncate text-sm font-medium text-stone-700">{requestLine}</span> : <span className="text-stone-500">—</span>}</td>
                                     <td className="px-3 py-3"><ReservationStatusBadge reservation={reservation} info={info} status={status} /></td>
                                   </tr>;
@@ -600,7 +598,7 @@ export default function OwnerHomePage({ stores, session, loading, error, retry, 
                                 <span className="whitespace-nowrap text-lg font-bold leading-tight text-stone-900 tabular-nums">{reservation.walkIn ? "이용 시작" : "예약 시간"} {visit.startTime} · {reservation.partySize}명</span>
                                 <span className="text-xs font-medium text-stone-600">종료 {visit.endTime}</span>
                               </span>
-                              <span className="mt-1 block text-sm text-stone-600">{reservation.walkIn ? "현장 손님" : reservation.customerName + "님"}{stores.length > 1 && ` · ${reservation.storeName}`} <span className="text-stone-500">#{reservation.id}</span></span>
+                              <span className="mt-1 block text-sm text-stone-600">{reservation.walkIn ? "현장 손님" : reservation.customerName + "님"}{stores.length > 1 && ` · ${reservation.storeName}`} <span className="text-stone-500">{reservationSourceLabel(reservation)} · #{reservation.id}</span></span>
                               <NewReservationBadge info={received} />
                               {requestLine && <span className="owner-request-preview-row mt-1.5 flex min-w-0 items-center gap-1.5 text-xs text-stone-600">
                                 <svg aria-hidden="true" width="15" height="15" className="shrink-0" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round"><path d="M13.5 3H2.5v8h2.8v2l2.7-2h5.5z"/></svg>
@@ -609,7 +607,7 @@ export default function OwnerHomePage({ stores, session, loading, error, retry, 
                               {warnings.has(reservation.id) && <span className="mt-1 block text-sm font-semibold text-amber-900">{warnings.get(reservation.id)}</span>}
                             </span>
                             <span className="flex max-w-full flex-wrap items-center gap-1.5">
-                              <ReservationTableValue reservation={reservation} />
+                              <ReservationTableValue reservation={reservation} store={storeFor(reservation)} />
                               <ReservationStatusBadge reservation={reservation} info={info} status={status} />
                             </span>
                           </button>
@@ -648,12 +646,16 @@ export default function OwnerHomePage({ stores, session, loading, error, retry, 
           </>}
         </main>
       </div>
+      {tableStore && !dashboard && <OwnerTableStatusDialog store={tableStore}
+        occupied={occupiedTables(tableStore)} warnings={warnings} visible={!dialog}
+        onClose={closeTableStatus} onOpenReservation={openReservationDetails} />}
       {dialog && (
         <OwnerReservationDialog
-          key={[dialog.id, dialog.status, tableLabel(dialog)].join("-")}
+          key={[dialog.id, dialog.status, tableKey(dialog)].join("-")}
+          store={storeFor(dialog)}
           reservation={dialog} warning={warnings.get(dialog.id)} status={tabFor(dialog, now)} now={now}
           tables={storeFor(dialog) ? availableTables(storeFor(dialog), reservations, dialog) : []}
-          busy={busyId !== null} error={actionError} onClose={closeReservationDialog} onUpdate={updateReservation}
+          session={session} busy={busyId !== null} error={actionError} message={actionMessage} onClearFeedback={clearActionFeedback} onClose={closeReservationDialog} onUpdate={updateReservation}
         />
       )}
     </div>

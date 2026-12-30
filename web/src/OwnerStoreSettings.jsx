@@ -7,6 +7,7 @@ import { menuCategories, menuStatus, publicMenu } from "./menuData.js";
 import { useEffect, useRef, useState } from "react";
 import "./OwnerStoreSettings.css";
 import { isValidMenuPrice } from "./menuPrice.js";
+import OwnerReservationBlocks from "./OwnerReservationBlocks";
 
 const days = ["월","화","수","목","금","토","일"];
 const blankMenu = {category:"기타",soldOut:false,visible:true,name:"",price:"",description:"",image:""};
@@ -258,9 +259,9 @@ function HoursSummary({hours}) {
   </div>)}</div>;
 }
 
-const tabNames = ["매장 기본정보","메뉴 관리"];
+const tabNames = ["매장 기본정보","메뉴 관리","예약 일정 설정"];
 
-export default function OwnerStoreSettings({store,onSave}) {
+export default function OwnerStoreSettings({store,onSave,session}) {
   const [draft,setDraft] = useState(() => normalize(store));
   const [busy,setBusy] = useState(false);
   const [saving,setSaving] = useState(false);
@@ -360,7 +361,7 @@ export default function OwnerStoreSettings({store,onSave}) {
             onKeyDown={event => {
               if (!["ArrowLeft","ArrowRight","Home","End"].includes(event.key)) return;
               event.preventDefault();
-              const next = event.key === "Home" ? 0 : event.key === "End" ? 1 : 1-index;
+              const next = event.key === "Home" ? 0 : event.key === "End" ? tabNames.length-1 : (index + (event.key === "ArrowRight" ? 1 : -1) + tabNames.length) % tabNames.length;
               setTab(next);
               document.getElementById("os-tab-"+next).focus();
             }}>{title}{dirty[index] && <span className="os-dirty"><span aria-hidden="true">●</span> 미저장</span>}</button>)}
@@ -446,6 +447,9 @@ export default function OwnerStoreSettings({store,onSave}) {
           <MenuList items={draft.menu} edit={setEditor} filter={filter} update={menu => change({menu})}/>
         </section>
       </fieldset>
+      </div>
+      <div role="tabpanel" id="os-panel-2" aria-labelledby="os-tab-2" hidden={tab !== 2}>
+        <OwnerReservationBlocks store={store} session={session} active={tab === 2}/>
       </div>
       {dirty[tab] && <div key={tab} className="os-savebar" role="group" aria-label={tabNames[tab]+" 변경사항"}>
         <div>

@@ -1,0 +1,30 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { apiRequest } from "../src/api.js";
+import { tableKey, tableName, tableOptionLabel } from "../src/tableNames.js";
+
+test("테이블명만 저장해도 배정 정보가 유지되며 삭제된 테이블의 이름은 정리된다", async () => {
+  const headers = { Authorization: "Bearer demo-user-2" };
+  const save = body => apiRequest("/api/stores/1/tables", { method: "PUT", headers, body: JSON.stringify(body) });
+  const tables = [{ seats: 2, quantity: 2, minGuests: 1 }, { seats: 4, quantity: 1, minGuests: 2 }];
+  await save({ tableTypes: tables });
+  const before = await apiRequest("/api/stores/1/reservations", { headers });
+  const first = { tableSeats: 2, tableNumber: 1 };
+  const second = { tableSeats: 2, tableNumber: 2 };
+  const names = { "2:1": " 창가 ", "2:2": "창가", "4:1": "4인용 1번 테이블" };
+  const updated = await save({ tableNames: names });
+  assert.deepEqual(updated.tableTypes, tables);
+  assert.deepEqual(updated.tableNames, { "2:1": "창가", "2:2": "창가" });
+  assert.deepEqual(await apiRequest("/api/stores/1/reservations", { headers }), before);
+  assert.equal(tableName(first, updated), "창가");
+  assert.notEqual(tableKey(first), tableKey(second));
+  assert.notEqual(tableOptionLabel(first, updated), tableOptionLabel(second, updated));
+  assert.deepEqual((await apiRequest("/api/stores/1")).tableNames, updated.tableNames);
+  await assert.rejects(save({ tableNames: { "2:1": 42 } }), /테이블 이름/);
+  const reduced = await save({ tableTypes: [{ ...tables[0], quantity: 1 }, tables[1]] });
+  assert.deepEqual(reduced.tableNames, { "2:1": "창가" });
+  const expanded = await save({ tableTypes: tables });
+  assert.equal(tableName(second, expanded), "2인용 2번 테이블");
+  const cleared = await save({ tableNames: { "2:1": "   " } });
+  assert.equal(tableName(first, cleared), "2인용 1번 테이블");
+});
