@@ -28,6 +28,7 @@ export function groupReservationsByDate(rows, now) {
 export function filterReservations(rows, { period, startDate, endDate, query }, status, now, includePast = false) {
   const today = Date.parse(formatSeoulDate(now));
   const monday = today - ((new Date(today).getUTCDay() + 6) % 7) * dayMs;
+  const defaultPeriod = period === undefined || period === "전체 기간";
   const keyword = compact(query);
   const digits = /^[\d()-]+$/.test(keyword) ? keyword.replace(/\D/g, "") : "";
   const matches = rows.filter(row => {
@@ -35,7 +36,7 @@ export function filterReservations(rows, { period, startDate, endDate, query }, 
     const day = Date.parse(key);
     if (period === "기간 선택") {
       if (!startDate || !endDate || key < startDate || key > endDate) return false;
-    } else if (!(includePast && period === "전체 기간") && day < today) return false;
+    } else if (day < today && !(defaultPeriod && (includePast || row.status === "SEATED"))) return false;
     if (period === "오늘" && day !== today) return false;
     if (period === "내일" && day !== today + dayMs) return false;
     if (period === "이번 주" && day >= monday + 7 * dayMs) return false;

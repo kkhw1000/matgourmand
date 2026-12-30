@@ -30,21 +30,30 @@ function Arrow({ delta, onMove }) {
   );
 }
 
-export default function OwnerCalendar({ value, now, onChange }) {
+export default function OwnerCalendar({ value, now = Date.now(), onChange, mode = "range", minDate, label = "날짜 선택", id, portalContainer }) {
   const today = formatSeoulDate(now);
+  const single = mode === "single";
+  const initialDate = single ? value || minDate || today : value?.startDate || today;
+  const clamp = date => minDate && keyOf(date) < minDate ? new Date(minDate) : date;
   const [open, setOpen] = useState(false);
-  const [cursor, setCursor] = useState(() => new Date(value?.startDate || today));
-  const [startDate, setStartDate] = useState(value?.startDate || "");
+  const [cursor, setCursor] = useState(() => clamp(new Date(initialDate)));
+  const [startDate, setStartDate] = useState(single ? value || "" : value?.startDate || "");
   const [endDate, setEndDate] = useState(value?.endDate || "");
   const focusDay = useRef(null);
   const year = cursor.getUTCFullYear();
   const month = cursor.getUTCMonth();
   const first = new Date(Date.UTC(year, month, 1)).getUTCDay();
   const pickingEnd = !!startDate && !endDate;
-  const rangeLabel = value && (value.startDate === value.endDate ? displayDate(value.startDate) :
+  const rangeLabel = single ? value && displayDate(value) : value && (value.startDate === value.endDate ? displayDate(value.startDate) :
     `${displayDate(value.startDate)} ~ ${displayDate(value.startDate.slice(0, 4) === value.endDate.slice(0, 4) ? value.endDate.slice(5) : value.endDate)}`);
 
   function pick(day) {
+    if (minDate && day < minDate) return;
+    if (single) {
+      onChange(day);
+      setOpen(false);
+      return;
+    }
     if (!pickingEnd) {
       setStartDate(day);
       setEndDate("");
@@ -62,9 +71,9 @@ export default function OwnerCalendar({ value, now, onChange }) {
     const steps = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7, Home: -day, End: 6 - day };
     const step = steps[event.key];
     if (typeof step === "number") {
-      setCursor(new Date(Date.UTC(year, month, cursor.getUTCDate() + step)));
+      setCursor(clamp(new Date(Date.UTC(year, month, cursor.getUTCDate() + step))));
     } else if (event.key === "PageUp" || event.key === "PageDown") {
-      setCursor(moveMonth(cursor, (event.key === "PageUp" ? -1 : 1) * (event.shiftKey ? 12 : 1)));
+      setCursor(clamp(moveMonth(cursor, (event.key === "PageUp" ? -1 : 1) * (event.shiftKey ? 12 : 1))));
     } else return;
     event.preventDefault();
     requestAnimationFrame(() => focusDay.current?.focus());
@@ -73,31 +82,31 @@ export default function OwnerCalendar({ value, now, onChange }) {
   return (
     <Popover.Root open={open} onOpenChange={next => {
       if (next) {
-        setCursor(new Date(value?.startDate || today));
-        setStartDate(value?.startDate || "");
+        setCursor(clamp(new Date(initialDate)));
+        setStartDate(single ? value || "" : value?.startDate || "");
         setEndDate(value?.endDate || "");
       }
       setOpen(next);
     }}>
-      <Popover.Trigger className="owner-date-trigger" aria-pressed={!!value} aria-label={value ? `방문 기간 ${displayDate(value.startDate)}부터 ${displayDate(value.endDate)}까지` : "기간 선택"} type="button">
+      <Popover.Trigger id={id} className={`owner-date-trigger${single ? " owner-date-single" : ""}`} aria-pressed={!!value} aria-label={single ? `${label}${value ? ` ${displayDate(value)}` : ""}` : value ? `방문 기간 ${displayDate(value.startDate)}부터 ${displayDate(value.endDate)}까지` : "기간 선택"} type="button">
         <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden="true">
           <rect x="2.5" y="4" width="15" height="14" rx="3"/>
           <path d="M6 2v4m8-4v4M3 9h14M6.5 13H9"/>
         </svg>
-        {rangeLabel || "기간 선택"}
+        {rangeLabel || (single ? label : "기간 선택")}
       </Popover.Trigger>
-      <Popover.Portal>
-        <Popover.Positioner align="start" sideOffset={8} collisionPadding={10} className="z-50">
-          <Popover.Popup className="owner-calendar" aria-label="방문 기간 선택" initialFocus={focusDay}>
-            <div className="oc-range-summary" aria-live="polite" aria-atomic="true">
-              <div><span>시작일</span><strong>{startDate ? displayDate(startDate) : "선택하세요"}</strong></div>
-              <div><span>종료일</span><strong>{endDate ? displayDate(endDate) : "선택하세요"}</strong></div>
+      <Popover.Portal container={portalContainer}>
+        <Popover.Positioner align="start" sideOffset={8} collisionPadding={10} positionMethod={portalContainer ? "fixed" : undefined} className={portalContainer ? "z-[60]" : "z-50"}>
+          <Popover.Popup className="owner-calendar" aria-label={single ? label : "방문 기간 선택"} initialFocus={focusDay}>
+            <div className={`oc-range-summary${single ? " oc-single-summary" : ""}`} aria-live="polite" aria-atomic="true">
+              <div><span>{single ? "선택한 날짜" : "시작일"}</span><strong>{startDate ? displayDate(startDate) : "선택하세요"}</strong></div>
+              {!single && <div><span>종료일</span><strong>{endDate ? displayDate(endDate) : "선택하세요"}</strong></div>}
             </div>
-            <p className="oc-range-guide" role="status">{pickingEnd ? "종료일을 선택하세요. 앞선 날짜를 선택하면 순서를 맞춰 적용합니다." : "시작일을 선택하세요. 같은 날짜를 두 번 선택하면 하루만 조회합니다."}</p>
+            <p className="oc-range-guide" role="status">{single ? "원하는 날짜를 선택하세요." : pickingEnd ? "종료일을 선택하세요. 앞선 날짜를 선택하면 순서를 맞춰 적용합니다." : "시작일을 선택하세요. 같은 날짜를 두 번 선택하면 하루만 조회합니다."}</p>
             <div className="oc-head">
-              {[-12, -1].map(delta => <Arrow key={delta} delta={delta} onMove={n => setCursor(moveMonth(cursor, n))}/>)}
+              {[-12, -1].map(delta => <Arrow key={delta} delta={delta} onMove={n => setCursor(clamp(moveMonth(cursor, n)))}/>)}
               <strong aria-live="polite">{year}년 {month + 1}월</strong>
-              {[1, 12].map(delta => <Arrow key={delta} delta={delta} onMove={n => setCursor(moveMonth(cursor, n))}/>)}
+              {[1, 12].map(delta => <Arrow key={delta} delta={delta} onMove={n => setCursor(clamp(moveMonth(cursor, n)))}/>)}
             </div>
             <div className="oc-grid" onKeyDown={navigate}>
               {weekdays.map(day => <span key={day} aria-hidden="true">{day}</span>)}
@@ -108,9 +117,9 @@ export default function OwnerCalendar({ value, now, onChange }) {
                 const isStart = day === startDate;
                 const isEnd = day === endDate;
                 const inside = !!endDate && day > startDate && day < endDate;
-                const selectionLabel = isStart && isEnd ? "시작일 및 종료일" : isStart ? "시작일" : isEnd ? "종료일" : inside ? "선택한 기간" : "";
+                const selectionLabel = single && isStart ? "선택한 날짜" : isStart && isEnd ? "시작일 및 종료일" : isStart ? "시작일" : isEnd ? "종료일" : inside ? "선택한 기간" : "";
                 return (
-                  <button type="button" key={day} ref={focused ? focusDay : null} tabIndex={focused ? 0 : -1}
+                  <button type="button" key={day} ref={focused ? focusDay : null} tabIndex={focused ? 0 : -1} disabled={!!minDate && day < minDate}
                     aria-label={`${dateLabel.format(date)}${selectionLabel ? `, ${selectionLabel}` : ""}`} aria-current={day === today ? "date" : undefined}
                     aria-pressed={isStart || isEnd || inside} data-outside={date.getUTCMonth() !== month || undefined}
                     data-range-edge={isStart || isEnd || undefined} data-in-range={inside || undefined}
@@ -121,8 +130,8 @@ export default function OwnerCalendar({ value, now, onChange }) {
               })}
             </div>
             <div className="oc-footer">
-              <button type="button" disabled={!startDate} onClick={() => { setStartDate(""); setEndDate(""); }}>다시 선택</button>
-              {value && <button type="button" onClick={() => { onChange(null); setOpen(false); }}>기간 해제</button>}
+              {!single && <button type="button" disabled={!startDate} onClick={() => { setStartDate(""); setEndDate(""); }}>다시 선택</button>}
+              {!single && value && <button type="button" onClick={() => { onChange(null); setOpen(false); }}>기간 해제</button>}
               <Popover.Close>닫기</Popover.Close>
             </div>
           </Popover.Popup>

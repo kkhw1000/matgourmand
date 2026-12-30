@@ -11,7 +11,7 @@ const rows = ["2026-12-13", "2026-12-14", "2026-12-20", "2026-12-21"].map((date,
 const search = (criteria, status = "ALL") => filterReservations(rows, criteria, status, now);
 const ids = (criteria, status) => search(criteria, status).visible.map(row => row.id);
 
-test("전체 기간은 오늘과 미래만 표시하며 과거 기록은 명시적 기간에서 검색한다", () => {
+test("전체 기간에서는 과거 취소 기록을 제외하며 명시적 기간에서 검색한다", () => {
   const past = { period: "기간 선택", startDate: "2026-12-13", endDate: "2026-12-14" };
   assert.deepEqual(ids({}), [0, 1]);
   assert.deepEqual(ids({ query: "#-2" }), []);
@@ -29,6 +29,27 @@ test("이번 주는 오늘부터 일요일까지만 표시하고 날짜 범위�
   assert.deepEqual(ids({ period: "기간 선택", startDate: "2026-12-13", endDate: "2026-12-13", query: "01012345678" }), [-2]);
   assert.deepEqual(ids({ period: "기간 선택", startDate: "2026-12-14", endDate: "2026-12-20" }), [0, -1]);
   assert.deepEqual(ids({ period: "기간 선택", startDate: "2026-12-20", endDate: "2026-12-21" }), [0, 1]);
+});
+
+test("기본 기간에는 입장 날짜에 관계없이 이용 중인 손님을 표시하고 퇴점하면 제외한다", () => {
+  const bookings = [
+    { id: 1, reservationTime: "2026-12-18T18:00:00", status: "SEATED" },
+    { id: 2, reservationTime: "2026-12-19T23:00:00", status: "SEATED" },
+    { id: 3, reservationTime: "2026-12-19T18:00:00", status: "COMPLETED" },
+    { id: 4, reservationTime: "2026-12-20T09:00:00", status: "SEATED" }
+  ];
+  const criteria = { period: "전체 기간" };
+  const { visible, counts } = filterReservations(bookings, criteria, "SEATED", now);
+  assert.deepEqual(visible.map(row => row.id), [1, 2, 4]);
+  assert.deepEqual(counts, { ALL: 3, SEATED: 3 });
+  assert.deepEqual(filterReservations(bookings, {}, "SEATED", now).visible.map(row => row.id), [1, 2, 4]);
+  assert.deepEqual(filterReservations(bookings, criteria, "ALL", now).visible.map(row => row.id), [1, 2, 4]);
+  assert.deepEqual(filterReservations(bookings, { period: "오늘" }, "SEATED", now).visible.map(row => row.id), [4]);
+  assert.deepEqual(filterReservations(bookings, { period: "기간 선택", startDate: "2026-12-19", endDate: "2026-12-19" }, "SEATED", now).visible.map(row => row.id), [2]);
+  const afterCheckout = bookings.map(row => row.id === 2 ? { ...row, status: "COMPLETED" } : row);
+  const result = filterReservations(afterCheckout, criteria, "SEATED", now);
+  assert.deepEqual(result.visible.map(row => row.id), [1, 4]);
+  assert.deepEqual(result.counts, { ALL: 2, SEATED: 2 });
 });
 
 test("어제 이전 미입장 확정은 기간을 지정한 전체 상태에서만 조회한다", () => {

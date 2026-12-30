@@ -6,6 +6,7 @@ import GlideSelect from "./GlideSelect";
 import FadeContent from "./FadeContent";
 import { getReservationDraft } from "./reservationDraft";
 import MenuThumbnail from "./MenuThumbnail";
+import OwnerCalendar from "./OwnerCalendar";
 
 const partySizes = [1, 2, 3, 4, 5, 6].map((size) => ({ value: size, label: `${size}명` }));
 
@@ -101,7 +102,7 @@ export default function ReservationDialog({ selectedStore, page = false, open = 
     document.body.style.overflow = "hidden";
     dialogRef.current?.focus();
     const handleKeyDown = (event) => {
-      if (event.key === "Escape" && !event.defaultPrevented) {
+      if (event.key === "Escape" && !event.defaultPrevented && !event.target.closest?.(".owner-calendar")) {
         setOpen(false);
       }
       if (event.key === "Tab") {
@@ -188,7 +189,7 @@ export default function ReservationDialog({ selectedStore, page = false, open = 
 
           <div className="mt-5">
             <label htmlFor="reservation-date" className="text-sm font-medium text-stone-700">예약 날짜</label>
-            <input id="reservation-date" type="date" min={tomorrowDate()} value={selectedDate} onChange={(event) => { setSelectedDate(event.target.value); setSelectedTime(""); }} className="mt-3 block w-full rounded-2xl border border-stone-200 bg-white px-4 py-3 text-sm text-stone-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#bf4f4f]" />
+            <div className="mt-3"><OwnerCalendar id="reservation-date" mode="single" label="예약 날짜" minDate={tomorrowDate()} value={selectedDate} portalContainer={page ? undefined : dialogRef} onChange={date => { setSelectedDate(date); setSelectedTime(""); }} /></div>
           </div>
 
           <div className="mt-5">
@@ -239,7 +240,7 @@ export default function ReservationDialog({ selectedStore, page = false, open = 
               className="reservation-time-picker mt-3"
             />
             {timesError && <div role="alert" className="mt-2 flex items-center gap-3 text-xs text-[#a94444]"><span>{timesError}</span><button type="button" onClick={() => setTimesReloadKey((key) => key + 1)} className="font-semibold underline">다시 시도</button></div>}
-            {selectedPartySize && !timesLoading && !timesError && <p className="mt-2 text-xs text-stone-500">{availableTimes.length ? "이용 시간 동안 비어 있는 테이블이 있는 시간대만 표시합니다." : "해당 날짜에 이 인원으로 예약할 수 있는 테이블이 없습니다. 다른 날짜나 인원을 선택해 주세요."}</p>}
+            {selectedPartySize && !timesLoading && !timesError && <p className="mt-2 text-xs text-stone-500">{availableTimes.length ? "예약 가능한 시간대만 표시합니다." : "해당 날짜에는 선택한 인원으로 예약할 수 있는 시간대가 없습니다. 다른 날짜나 인원을 선택해 주세요."}</p>}
           </div>
 
           {staleMenu && <p role="alert" className="mt-5 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">

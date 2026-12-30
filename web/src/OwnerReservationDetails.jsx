@@ -1,6 +1,7 @@
 import ReservationMenuSummary from "./ReservationMenuSummary";
 
 import { bookingEnd } from "./ownerBookingRules.js";
+import { tableName } from "./tableNames.js";
 
 const formatter = new Intl.DateTimeFormat("ko-KR", { dateStyle: "long" });
 const clock = new Intl.DateTimeFormat("ko-KR", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
@@ -38,17 +39,22 @@ export function tableWarning(row, rows, now) {
   return warnings.join(" · ");
 }
 
-export const tableLabel = row => row?.tableSeats ? row.tableSeats + "인용 " + row.tableNumber + "번" : "미배정";
+export const tableLabel = tableName;
+export function reservationSourceLabel(reservation) {
+  if (reservation.walkIn) return "현장 입장";
+  return { PHONE: "전화", VISIT: "방문", ONLINE: "온라인" }[reservation.source] ?? "온라인";
+}
 
-export default function OwnerReservationDetails({ reservation }) {
+export default function OwnerReservationDetails({ reservation, store }) {
   return (
     <>
       <dl className="mt-5 grid grid-cols-2 gap-4 border-t border-stone-100 pt-5 text-sm">
         <div><dt className="text-stone-500">{reservation.walkIn ? "이용 예정 시간" : "예약 시간"}</dt><dd className="mt-1 font-semibold">{formatReservationVisit(reservation)}</dd></div>
         <div><dt className="text-stone-500">인원</dt><dd className="mt-1 font-semibold">{reservation.partySize}명</dd></div>
+        <div><dt className="text-stone-500">접수 경로</dt><dd className="mt-1 font-semibold">{reservationSourceLabel(reservation)}</dd></div>
         {!reservation.walkIn && <div><dt className="text-stone-500">고객 전화번호</dt><dd className="mt-1 break-words font-semibold">{reservation.customerPhone || "미등록"}</dd></div>}
         {reservation.completedAt && <div><dt className="text-stone-500">실제 퇴점</dt><dd className="mt-1 font-semibold">{clock.format(new Date(reservation.completedAt))}</dd></div>}
-      <div><dt className="text-stone-500">배정 테이블</dt><dd className="mt-1 font-semibold">{tableLabel(reservation)}</dd></div>
+      <div><dt className="text-stone-500">배정 테이블</dt><dd className="mt-1 break-words font-semibold">{tableLabel(reservation, store)}</dd></div>
       </dl>
       <ReservationMenuSummary menuItems={reservation.menuItems} />
       {!reservation.walkIn && <div className="mt-4 rounded-2xl bg-[#fbf6f0] p-4 text-sm">

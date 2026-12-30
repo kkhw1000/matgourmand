@@ -43,6 +43,9 @@
 .owner-calendar button:hover, .owner-date-trigger:hover { background: #fff0e7; }
 .owner-calendar button:focus-visible, .owner-date-trigger:focus-visible { outline: 2px solid #a94444; outline-offset: 1px; }
 .owner-calendar .oc-range-summary { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-bottom: 8px; }
+.owner-calendar .oc-single-summary { grid-template-columns: 1fr; }
+.owner-date-single { width: 100%; justify-content: flex-start; min-height: 44px; }
+.owner-calendar .oc-grid button:disabled { color: #a8a29e; background: transparent; cursor: default; box-shadow: none; }
 .owner-calendar .oc-range-summary div { display: flex; flex-direction: column; gap: 3px; padding: 9px 10px; border: 1px solid #eaded6; border-radius: 10px; background: #fff6f1; min-width: 0; }
 .owner-calendar .oc-range-summary span { color: #78716c; font-size: 12px; }
 .owner-calendar .oc-range-summary strong { font-size: 13px; overflow-wrap: anywhere; }

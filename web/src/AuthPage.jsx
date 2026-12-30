@@ -113,6 +113,7 @@ export default function AuthPage({ mode, navigate, reservationLogin, onAuthentic
                 <div className="mt-4 flex flex-wrap gap-2">
                   <button type="button" disabled={pending} onClick={() => signInAsDemo("customer@example.com")} className="rounded-xl border border-stone-300 px-3 py-2 text-sm font-semibold text-stone-800">고객으로 체험</button>
                   <button type="button" disabled={pending} onClick={() => signInAsDemo("owner@example.com")} className="rounded-xl border border-stone-300 px-3 py-2 text-sm font-semibold text-stone-800">점주로 체험</button>
+                  <button type="button" disabled={pending} onClick={() => signInAsDemo("admin@example.com")} className="rounded-xl border border-stone-300 px-3 py-2 text-sm font-semibold text-stone-800">관리자로 체험</button>
                 </div>
               )}
 

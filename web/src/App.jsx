@@ -16,6 +16,8 @@ const ReservationListPage = lazy(() => import("./ReservationListPage"));
 const OwnerHomePage = lazy(() => import("./OwnerHomePage"));
 const OwnerTables = lazy(() => import("./OwnerTables"));
 const OwnerStoreSettings = lazy(() => import("./OwnerStoreSettings"));
+const OwnerOnboardingPage = lazy(() => import("./StoreOnboardingPages").then(module => ({ default: module.OwnerOnboardingPage })));
+const AdminOnboardingPage = lazy(() => import("./StoreOnboardingPages").then(module => ({ default: module.AdminOnboardingPage })));
 
 const priceRanges = [
   { key: "under-20000", label: "2만원 미만", min: 0, max: 20000 },
@@ -111,6 +113,7 @@ export default function App() {
     }
   });
   const isOwner = session?.user?.role === "OWNER";
+  const isAdmin = session?.user?.role === "ADMIN";
   const ownerId = isOwner ? session.user.id : null;
   const stores = useMemo(() => storeRecords.filter((store) => store.status !== "HIDDEN").map(mapStore), [storeRecords]);
   const ownedStores = useMemo(() => {
@@ -128,14 +131,27 @@ export default function App() {
     const controller = new AbortController();
     setStoresLoading(true);
     setStoresError("");
-    apiRequest("/api/stores", { signal: controller.signal })
+    apiRequest("/api/stores", { signal: controller.signal, headers: session ? authHeaders(session) : undefined })
       .then((data) => { if (!controller.signal.aborted) setStoreRecords(data); })
       .catch((error) => {
         if (error.name !== "AbortError") setStoresError(error instanceof TypeError ? "서버에 연결할 수 없습니다." : error.message);
       })
       .finally(() => { if (!controller.signal.aborted) setStoresLoading(false); });
     return () => controller.abort();
-  }, [storesReloadKey]);
+  }, [storesReloadKey, session]);
+
+  useEffect(() => {
+    function syncStores(event) {
+      if (event.key !== "matgourmand-demo-v1") return;
+      const before = JSON.parse(event.oldValue || "{}");
+      const after = JSON.parse(event.newValue || "{}");
+      if (JSON.stringify(before.approvedStores) !== JSON.stringify(after.approvedStores) || JSON.stringify(before.storeSettings) !== JSON.stringify(after.storeSettings)) {
+        setStoresReloadKey(key => key + 1);
+      }
+    }
+    window.addEventListener("storage", syncStores);
+    return () => window.removeEventListener("storage", syncStores);
+  }, []);
 
   const navigate = (path) => {
     window.location.hash = path;
@@ -150,16 +166,18 @@ export default function App() {
     const returnTo = window.sessionStorage.getItem("matgourmand-return-to");
     window.sessionStorage.removeItem("matgourmand-return-to");
     if (auth.user?.role === "OWNER") {
-      navigate(returnTo === "/owner/tables" || returnTo === "/owner/settings" || returnTo === "/owner/dashboard" ? returnTo : "/owner");
+      navigate(["/owner/tables", "/owner/settings", "/owner/dashboard", "/owner/onboarding"].includes(returnTo) ? returnTo : "/owner");
+    } else if (auth.user?.role === "ADMIN") {
+      navigate("/admin");
     } else {
-      navigate(!returnTo || returnTo === "/owner" || returnTo.startsWith("/owner/") ? "/" : returnTo);
+      navigate(!returnTo || returnTo === "/owner" || returnTo.startsWith("/owner/") || returnTo === "/admin" ? "/" : returnTo);
     }
   };
 
   const handleLogout = () => {
     window.sessionStorage.removeItem("matgourmand-session");
     setSession(null);
-    if (ownerHome) navigate("/");
+    if (ownerHome || adminHome) navigate("/");
   };
 
   const [pathname, query] = route.split("?");
@@ -172,12 +190,23 @@ export default function App() {
   const ownerDashboard = pathname === "/owner/dashboard";
   const ownerTables = pathname === "/owner/tables";
   const ownerSettings = pathname === "/owner/settings";
-  const ownerHome = pathname === "/owner" || legacyOwnerRoute || ownerDashboard || ownerSettings || ownerTables;
+  const ownerOnboarding = pathname === "/owner/onboarding";
+  const adminHome = pathname === "/admin";
+  const ownerHome = pathname === "/owner" || legacyOwnerRoute || ownerDashboard || ownerSettings || ownerTables || ownerOnboarding;
   const ownerHomeForbidden = ownerHome && Boolean(session) && !isOwner;
-  const loginRequired = !session && (reservationPage || reservationDraftPage || ownerHome || Boolean(requestedStoreId));
+  const adminHomeForbidden = adminHome && Boolean(session) && !isAdmin;
+  const ownerNeedsOnboarding = ownerHome && isOwner && !storesLoading && !storesError && ownedStores.length === 0;
+  const loginRequired = !session && (reservationPage || reservationDraftPage || ownerHome || adminHome || Boolean(requestedStoreId));
 
   useEffect(() => {
     if (!loginRequired) return;
+    // A hash change can be observed before the authenticated React state commits.
+    const pendingSession = window.sessionStorage.getItem("matgourmand-session");
+    try {
+      if (JSON.parse(pendingSession)?.accessToken?.startsWith("demo-user-")) return;
+    } catch {
+      // Invalid stored sessions still require login.
+    }
     window.sessionStorage.setItem("matgourmand-return-to", legacyOwnerRoute ? "/owner" : route);
     window.location.replace("#/login");
     setRoute("/login");
@@ -185,12 +214,18 @@ export default function App() {
   }, [loginRequired, legacyOwnerRoute, route]);
 
   useEffect(() => {
-    if (!ownerHomeForbidden && !(legacyOwnerRoute && isOwner)) return;
-    const destination = ownerHomeForbidden ? "/" : "/owner";
+    if (!ownerHomeForbidden && !adminHomeForbidden && !(legacyOwnerRoute && isOwner)) return;
+    const destination = ownerHomeForbidden || adminHomeForbidden ? "/" : "/owner";
     window.location.replace(`#${destination}`);
     setRoute(destination);
     window.scrollTo({ top: 0 });
-  }, [isOwner, legacyOwnerRoute, ownerHomeForbidden]);
+  }, [isOwner, legacyOwnerRoute, ownerHomeForbidden, adminHomeForbidden]);
+
+  useEffect(() => {
+    if (!ownerNeedsOnboarding || ownerOnboarding) return;
+    window.location.replace("#/owner/onboarding");
+    setRoute("/owner/onboarding");
+  }, [ownerNeedsOnboarding, ownerOnboarding]);
 
   useEffect(() => {
     if (pendingReservationPath) loginDialogRef.current?.showModal();
@@ -210,7 +245,7 @@ export default function App() {
 
   const header = (
     <>
-      <SiteHeader navigate={navigate} session={session} onLogout={handleLogout} ownerSection={ownerHome && isOwner ? (ownerTables ? "tables" : ownerSettings ? "settings" : ownerDashboard ? "dashboard" : "reservations") : undefined} />
+      <SiteHeader navigate={navigate} session={session} onLogout={handleLogout} ownerOnboardingOnly={ownerNeedsOnboarding} ownerSection={ownerHome && isOwner ? (ownerOnboarding || ownerNeedsOnboarding ? "onboarding" : ownerTables ? "tables" : ownerSettings ? "settings" : ownerDashboard ? "dashboard" : "reservations") : undefined} />
       {pendingReservationPath && (
         <dialog ref={loginDialogRef} onClose={() => setPendingReservationPath(null)} aria-labelledby="reservation-login-title" className="m-auto w-[calc(100%-2rem)] max-w-sm rounded-3xl bg-white p-6 text-stone-900 shadow-xl backdrop:bg-stone-950/50">
           <h2 id="reservation-login-title" className="text-xl font-semibold">예약하려면 로그인이 필요해요</h2>
@@ -227,7 +262,7 @@ export default function App() {
     </>
   );
 
-  if (loginRequired || ownerHomeForbidden || legacyOwnerRoute) return null;
+  if (loginRequired || ownerHomeForbidden || adminHomeForbidden || legacyOwnerRoute) return null;
 
   const renderPage = (page) => (
     <Suspense fallback={
@@ -249,7 +284,7 @@ export default function App() {
         key={route}
         mode={route === "/login" ? "login" : "signup"}
         navigate={navigate}
-        reservationLogin={route === "/login" && Boolean(returnPath) && returnPath !== "/owner" && !returnPath.startsWith("/owner/")}
+        reservationLogin={route === "/login" && Boolean(returnPath) && returnPath !== "/owner" && !returnPath.startsWith("/owner/") && returnPath !== "/admin"}
         onAuthenticated={handleAuthenticated}
         header={header}
       />
@@ -274,6 +309,18 @@ export default function App() {
     return renderPage(<ReservationListPage session={session} navigate={navigate} header={header} />);
   }
 
+  function updateStoreRecord(saved) {
+    setStoreRecords(records => records.some(record => record.id === saved.id) ? records.map(record => record.id === saved.id ? saved : record) : [...records, saved]);
+  }
+
+  if (adminHome && isAdmin) {
+    return renderPage(<AdminOnboardingPage key={session.user.id} session={session} header={header} onStoreChange={updateStoreRecord} />);
+  }
+
+  if ((ownerOnboarding || ownerNeedsOnboarding) && isOwner) {
+    return renderPage(<OwnerOnboardingPage key={ownerId} session={session} store={ownedStores[0]} header={header} navigate={navigate} onStoreChange={updateStoreRecord} />);
+  }
+
   if ((ownerSettings || ownerTables) && isOwner) {
     const store = ownedStores[0];
     async function saveSettings(draft, section) {
@@ -282,7 +329,7 @@ export default function App() {
       const saved = await apiRequest(`/api/stores/${store.id}/${section}`, {
         method: "PUT", headers: authHeaders(session), body: JSON.stringify(changes)
       });
-      setStoreRecords(records => records.map(record => record.id === saved.id ? saved : record));
+      updateStoreRecord(saved);
       return saved;
     }
     return renderPage(
@@ -292,8 +339,9 @@ export default function App() {
           {storesLoading ? <p className="mt-6" role="status">매장 정보를 불러오는 중입니다…</p>
             : storesError ? <div className="mt-6" role="alert">{storesError} <button onClick={() => setStoresReloadKey(key => key + 1)}>다시 시도</button></div>
             : store && ownerTables ? <OwnerTables key={store.id} store={store} onSave={saveSettings} />
-            : store ? <OwnerStoreSettings key={store.id} store={store} onSave={saveSettings} />
+            : store ? <OwnerStoreSettings key={store.id} store={store} onSave={saveSettings} session={session} />
             : <p className="mt-6">등록된 매장이 없습니다.</p>}
+          {store?.publicationPending && <div className="mt-5 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">이 매장은 아직 공개되지 않았습니다. <button className="font-semibold underline" onClick={() => navigate("/owner/onboarding")}>입점 관리에서 공개하기</button></div>}
         </div>
       </div>
     );
