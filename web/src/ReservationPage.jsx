@@ -1,8 +1,10 @@
+import { PaymentSummary } from "./RefundPolicy.jsx";
 import useReservationRefresh from "./useReservationRefresh";
 import ReservationMenuSummary from "./ReservationMenuSummary";
 import { useEffect, useRef, useState } from "react";
 import { apiRequest, authHeaders } from "./api";
 import ReservationDeposit, { formatEstimatedDeposit } from "./ReservationDeposit";
+import { CustomerNoticeHistory } from "./CustomerNoticeContent";
 
 const statusLabels = { CONFIRMED: "예약 확정", SEATED: "이용 중", COMPLETED: "이용 완료", CANCELED: "예약 취소", NO_SHOW: "미방문" };
 
@@ -58,11 +60,11 @@ export default function ReservationPage({ reservationId, isComplete = false, dra
     const controller = new AbortController();
     setLoading(true);
     setError("");
-    apiRequest(`/api/reservations/${encodeURIComponent(reservationId)}`, {
+    apiRequest(`/api/reservations/${encodeURIComponent(reservationId)}?includeCustomerNotices=1`, {
       headers: authHeaders(session),
       signal: controller.signal
     })
-      .then(setReservation)
+      .then(result => { if (!controller.signal.aborted) setReservation(result); })
       .catch((requestError) => {
         if (requestError.name !== "AbortError") {
           setError(requestError instanceof TypeError ? "서버에 연결할 수 없습니다." : requestError.message);
@@ -106,7 +108,7 @@ export default function ReservationPage({ reservationId, isComplete = false, dra
         method: "PUT",
         headers: authHeaders(session)
       });
-      setReservation(result);
+      setReservation(current => ({ ...result, customerNotices: current?.customerNotices ?? [] }));
       setCancelSuccess(true);
       setShowCancelDialog(false);
     } catch (requestError) {
@@ -159,18 +161,18 @@ export default function ReservationPage({ reservationId, isComplete = false, dra
                 </div>
                 <dl className="rounded-2xl border border-emerald-200 bg-white px-4 py-3 sm:px-5">
                   <dt className="text-sm font-semibold text-emerald-800">체험 금액</dt>
-                  <dd className="mt-1 text-2xl font-semibold tracking-tight text-emerald-950 tabular-nums sm:text-3xl">{formatEstimatedDeposit(draft.partySize)}</dd>
+                  <dd className="mt-1 text-2xl font-semibold tracking-tight text-emerald-950 tabular-nums sm:text-3xl">{formatEstimatedDeposit(draft)}</dd>
                 </dl>
               </div>
             </section>
           ) : <section className="mt-4 overflow-hidden rounded-[2rem] border border-[#f0dfcf] bg-[linear-gradient(135deg,#fff8ef_0%,#f4dacd_100%)] p-6 shadow-[0_24px_60px_rgba(122,73,34,0.08)] sm:p-9">
             <p className="text-sm font-semibold tracking-[0.14em] text-[#a94444]">RESERVATION</p>
             <h1 className="mt-3 font-['Cormorant_Garamond'] text-4xl font-semibold leading-tight sm:text-5xl">
-              {isDemoComplete ? "체험 결제 결과" : isPayment ? "예약금 결제" : isPreview ? "예약 내용을 확인해 주세요." : showCompletion ? "예약이 확정됐어요." : "예약 상세"}
+              {isDemoComplete ? "체험 결제 결과" : isPayment ? "예약 결제" : isPreview ? "예약 내용을 확인해 주세요." : showCompletion ? "예약이 확정됐어요." : "예약 상세"}
             </h1>
             <p className="mt-4 max-w-2xl text-sm leading-7 text-stone-700 sm:text-base">
               {isDemoComplete ? "실제 결제는 이루어지지 않았어요. 데모 예약 확정 버튼을 누르면 예약이 확정됩니다."
-                : isPayment ? "예약 내용과 예상 예약금을 확인한 후 결제를 진행해 주세요."
+                : isPayment ? "예약 내용과 결제 금액을 확인한 후 결제를 진행해 주세요."
                 : isPreview ? "선택한 날짜와 인원, 요청 사항을 한 번 더 살펴보세요. 이 화면은 예약 확정 전 미리보기입니다."
                 : showCompletion ? `데모 예약 번호 #${reservationId} · 방문 일시와 테이블 배정 상태를 확인해 주세요.` : "예약 정보와 현재 상태를 확인할 수 있습니다."}
             </p>
@@ -216,11 +218,13 @@ export default function ReservationPage({ reservationId, isComplete = false, dra
                   {details.customerName && <div><dt className="text-sm text-stone-500">예약자</dt><dd className="mt-2 font-semibold">{details.customerName}</dd></div>}
                   {!isDraftPage && <div><dt className="text-sm text-stone-500">예약 일시</dt><dd className="mt-2 font-semibold">{formatDateTime(reservation.createdAt)}</dd></div>}
                 </dl>
+                {!isDraftPage && <PaymentSummary reservation={reservation}/>}
                 <ReservationMenuSummary menuItems={isDraftPage ? draft.menuItems : reservation.menuItems} />
                 <div className="border-t border-stone-100 pt-6">
                   <h3 className="text-sm font-semibold">요청 사항</h3>
                   <p className="mt-2 rounded-[1.4rem] bg-[#fbf6f0] p-4 text-sm leading-6 text-stone-700">{details.requestNote || "요청 사항이 없습니다."}</p>
                 </div>
+                {!isDraftPage && <CustomerNoticeHistory notices={reservation.customerNotices}/>}
               </section>
 
               {isDraftPage ? (
@@ -251,7 +255,7 @@ export default function ReservationPage({ reservationId, isComplete = false, dra
           )}
         </main>
       </div>
-      {showCancelDialog && <div className="fixed inset-0 z-50 flex items-center justify-center p-4"><button type="button" aria-label="취소 확인 창 닫기" onClick={() => !canceling && setShowCancelDialog(false)} className="absolute inset-0 bg-stone-950/60" /><section ref={cancelDialogRef} tabIndex={-1} role="alertdialog" aria-modal="true" aria-labelledby="cancel-title" aria-describedby="cancel-description" className="relative w-full max-w-md rounded-[2rem] bg-white p-6 shadow-[0_30px_100px_rgba(28,20,16,0.35)] outline-none"><h2 id="cancel-title" className="text-xl font-semibold">예약을 취소할까요?</h2><p id="cancel-description" className="mt-3 text-sm leading-6 text-stone-600">{reservation?.storeName} · {formatDateTime(reservation?.reservationTime)} 예약이 취소됩니다.</p>{cancelError && <p role="alert" className="mt-4 rounded-xl bg-red-50 p-3 text-sm text-red-700">{cancelError}</p>}<div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end"><button type="button" onClick={() => setShowCancelDialog(false)} disabled={canceling} className="rounded-full bg-stone-100 px-5 py-3 text-sm font-semibold text-stone-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#bf4f4f]">돌아가기</button><button type="button" onClick={cancelReservation} disabled={canceling} className="rounded-full bg-[#dd6b6b] px-5 py-3 text-sm font-semibold text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#bf4f4f] disabled:cursor-wait disabled:opacity-60">{canceling ? "취소 처리 중..." : "예약 취소하기"}</button></div></section></div>}
+      {showCancelDialog && <div className="fixed inset-0 z-50 flex items-center justify-center p-4"><button type="button" aria-label="취소 확인 창 닫기" onClick={() => !canceling && setShowCancelDialog(false)} className="absolute inset-0 bg-stone-950/60" /><section ref={cancelDialogRef} tabIndex={-1} role="alertdialog" aria-modal="true" aria-labelledby="cancel-title" aria-describedby="cancel-description" className="relative w-full max-w-md rounded-[2rem] bg-white p-6 shadow-[0_30px_100px_rgba(28,20,16,0.35)] outline-none"><h2 id="cancel-title" className="text-xl font-semibold">예약을 취소할까요?</h2><p id="cancel-description" className="mt-3 text-sm leading-6 text-stone-600">{reservation?.storeName} · {formatDateTime(reservation?.reservationTime)} 예약이 취소됩니다.</p><PaymentSummary reservation={reservation} action="cancel"/>{cancelError && <p role="alert" className="mt-4 rounded-xl bg-red-50 p-3 text-sm text-red-700">{cancelError}</p>}<div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end"><button type="button" onClick={() => setShowCancelDialog(false)} disabled={canceling} className="rounded-full bg-stone-100 px-5 py-3 text-sm font-semibold text-stone-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#bf4f4f]">돌아가기</button><button type="button" onClick={cancelReservation} disabled={canceling} className="rounded-full bg-[#dd6b6b] px-5 py-3 text-sm font-semibold text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#bf4f4f] disabled:cursor-wait disabled:opacity-60">{canceling ? "취소 처리 중..." : "예약 취소하기"}</button></div></section></div>}
     </div>
   );
 }

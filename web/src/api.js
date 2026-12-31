@@ -1,3 +1,4 @@
+import { validatePolicy, paymentFor, checkPayment, refundFor } from "./refundPolicy.js";
 import { defaultMinimum, tableCapacity, validMinimum } from "./tableCapacity.js";
 import { customTableNames } from "./tableNames.js";
 import { availableTables, canFitWaiting, changeBooking, defaultDuration, formatSeoulDate } from "./ownerBookingRules.js";
@@ -7,6 +8,8 @@ import { reservationMode, reservationModes, snapshotMenu } from "./reservationMo
 import { blockOverlapsReservation, blocksOverlap, validateReservationBlock } from "./reservationBlocks.js";
 import { canEditReservation, reservationEditRevision, reservationEditTime } from "./reservationEdit.js";
 import { createApprovedStore, publicationRequirements, reviewApplication, submitApplication, submitDocuments } from "./storeOnboarding.js";
+import { bookingNotification } from "./ownerNotifications.js";
+import { createCustomerNotice } from "./customerNotice.js";
 
 const storageKey = "matgourmand-demo-v1";
 
@@ -460,6 +463,20 @@ export async function apiRequest(path, { method = "GET", headers, body, signal }
     return withSettings(store);
   };
   const customerPhone = (customerId) => users.find((item) => item.id === customerId)?.phone || demoUsers.find((item) => item.id === customerId)?.phone || "";
+  const reservationNotices = reservationId => (state.customerNotices ?? []).filter(item => item.reservationId === reservationId);
+
+  if (resource === "customer-notifications") {
+    requireUser("CUSTOMER");
+    const notices = state.customerNotices ?? [];
+    const own = item => item.customerId === user.id && item.delivery === "DELIVERED";
+    if (method === "GET" && !id) return notices.filter(own).sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+    if (method === "PUT" && (id === "read-all" || action === "read")) {
+      if (id !== "read-all" && !notices.some(item => own(item) && item.id === id)) throw new Error("안내를 찾을 수 없습니다.");
+      state.customerNotices = notices.map(item => own(item) && (id === "read-all" || item.id === id) ? { ...item, read: true } : item);
+      saveState(state);
+      return state.customerNotices.filter(own).sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+    }
+  }
 
   if (resource === "store-applications") {
     const applications = state.storeApplications ?? [];
@@ -540,7 +557,7 @@ export async function apiRequest(path, { method = "GET", headers, body, signal }
     requireUser("OWNER");
     const store = findStore(id);
     if (store.ownerId !== user.id) throw new Error("본인 매장만 수정할 수 있습니다.");
-    const { name, thumbnail, description, address, addressDetail, hours, menu, reservationMode: mode, capacityPerSlot, tableTypes, tableNames, durationMinutes, autoAssignSeats } = JSON.parse(body);
+    const { name, thumbnail, description, address, addressDetail, hours, menu, refundPolicy, reservationMode: mode, capacityPerSlot, tableTypes, tableNames, durationMinutes, autoAssignSeats } = JSON.parse(body);
     if (name !== undefined && name !== store.name) throw new Error("매장명은 1:1 문의로만 변경할 수 있습니다.");
     const settings = { ...state.storeSettings?.[id] };
     if (action !== "tables" && action !== "menu" && capacityPerSlot !== undefined && !settings.tableTypes?.length) {
@@ -572,6 +589,10 @@ export async function apiRequest(path, { method = "GET", headers, body, signal }
     } else if (action !== "menu" && action !== "tables") {
       if (mode !== undefined && !reservationModes.some(option => option.value === mode)) {
         throw new Error("예약 방식을 확인해 주세요.");
+      }
+      if (refundPolicy !== undefined) {
+        validatePolicy(refundPolicy);
+        settings.refundPolicy = refundPolicy;
       }
       settings.reservationMode = mode ?? reservationMode(store).value;
       if (autoAssignSeats !== undefined) {
@@ -697,7 +718,8 @@ export async function apiRequest(path, { method = "GET", headers, body, signal }
       if (store.ownerId !== user.id) throw new Error("매장의 예약을 볼 수 없습니다.");
       return reservations.filter((item) => item.storeId === store.id).map((item) => {
         const registeredPhone = customerPhone(item.customerId);
-        return !item.customerPhone && registeredPhone ? { ...item, customerPhone: registeredPhone } : item;
+        const record = !item.customerPhone && registeredPhone ? { ...item, customerPhone: registeredPhone } : item;
+        return url.searchParams.get("includeNotificationRevision") === "1" ? { ...record, ownerChangedAt: state.ownerNotificationRevisions?.[item.id] ?? null, notificationEvents: [...(record.notificationEvents ?? []), ...(state.ownerNotificationEvents?.[item.id] ?? [])], customerNotices: reservationNotices(item.id) } : record;
       });
     }
   }
@@ -705,7 +727,7 @@ export async function apiRequest(path, { method = "GET", headers, body, signal }
   if (resource === "reservations") {
     if (method === "POST" && !id) {
       requireUser("CUSTOMER");
-      const { storeId, reservationTime, partySize, requestNote, menuItems, reservationMode: mode, durationMinutes } = JSON.parse(body);
+      const { storeId, reservationTime, partySize, requestNote, menuItems, reservationMode: mode, durationMinutes, expectedPayment } = JSON.parse(body);
       const store = findStore(storeId);
       if (durationMinutes !== undefined && durationMinutes !== store.durationMinutes) {
         throw new Error("예약 이용 시간이 변경되었습니다. 새로고침 후 시간을 다시 선택해 주세요.");
@@ -720,10 +742,13 @@ export async function apiRequest(path, { method = "GET", headers, body, signal }
       const reservation = {
         id: reservations.reduce((maxId, item) => Math.max(maxId, item.id), 0) + 1, storeId: store.id, storeName: store.name,
         customerId: user.id, customerName: user.name, customerPhone: customerPhone(user.id), reservationTime, partySize, requestNote, source: "ONLINE",
+        payment: paymentFor({ ...store, partySize, menuItems: selectedMenu }),
         reservationMode: reservationMode(store).value, menuItems: selectedMenu, durationMinutes: store.durationMinutes,
         createdAt: new Date().toISOString(), status: "CONFIRMED",
         ...(store.autoAssignSeats ? availableTables(store, reservations, { reservationTime, partySize })[0] : {})
       };
+      checkPayment(expectedPayment, reservation.payment);
+      reservation.notificationEvents = [bookingNotification(reservation, "NEW", reservation.createdAt, "new")];
       reservations.push(reservation);
       saveState(state);
       return reservation;
@@ -733,10 +758,10 @@ export async function apiRequest(path, { method = "GET", headers, body, signal }
       return reservations.filter((item) => item.customerId === user.id);
     }
     const reservation = reservations.find((item) => String(item.id) === id);
-    const isCustomer = reservation && user?.id === reservation.customerId;
-    const isOwner = reservation && user?.id === findStore(reservation.storeId).ownerId;
+    const isCustomer = reservation && user?.role === "CUSTOMER" && user.id === reservation.customerId;
+    const isOwner = reservation && user?.role === "OWNER" && user.id === findStore(reservation.storeId).ownerId;
     if (!isCustomer && !isOwner) throw new Error("예약을 찾을 수 없습니다.");
-    if (method === "GET" && !action) return reservation;
+    if (method === "GET" && !action) return url.searchParams.get("includeCustomerNotices") === "1" ? { ...reservation, customerNotices: reservationNotices(reservation.id).filter(item => isOwner || item.customerId === user.id && item.delivery === "DELIVERED") } : reservation;
     if (action === "edit-options" && method === "GET") {
       if (!isOwner) throw new Error("점주만 예약 정보를 변경할 수 있습니다.");
       const { tables, canKeepUnassigned } = reservationEditOptions(findStore(reservation.storeId), reservations, reservation, {
@@ -751,15 +776,31 @@ export async function apiRequest(path, { method = "GET", headers, body, signal }
       const selected = tables.find(table => table.tableSeats === requested.tableSeats && table.tableNumber === requested.tableNumber);
       if (!selected && !(canKeepUnassigned && requested.tableSeats === null && requested.tableNumber === null)) throw new Error("배정 가능한 테이블을 선택해 주세요.");
       const updated = selected ? { ...candidate, ...selected } : candidate;
+      const notice = requested.notice !== undefined ? createCustomerNotice({ reservation, updated, store: findStore(reservation.storeId), notice: requested.notice, users, type: "CHANGED" }) : null;
+      state.ownerNotificationRevisions = { ...state.ownerNotificationRevisions, [reservation.id]: globalThis.crypto.randomUUID() };
+      if (updated.reservationTime !== reservation.reservationTime || updated.partySize !== reservation.partySize) {
+        const event = { ...bookingNotification(updated, "CHANGED", new Date().toISOString(), state.ownerNotificationRevisions[reservation.id]), read: true };
+        state.ownerNotificationEvents = { ...state.ownerNotificationEvents, [reservation.id]: [...(state.ownerNotificationEvents?.[reservation.id] ?? []), event] };
+      }
       state.reservations = reservations.map(item => item.id === reservation.id ? updated : item);
+      if (notice) state.customerNotices = [...(state.customerNotices ?? []), notice];
       saveState(state);
-      return updated;
+      return notice ? { ...updated, customerNotices: reservationNotices(updated.id) } : updated;
     }
     if (method === "PUT") {
-      const updated = changeBooking(reservation, action, isOwner, findStore(reservation.storeId), reservations, body ? JSON.parse(body) : null);
+      const requested = body ? JSON.parse(body) : null;
+      if (isOwner && action === "cancel" && requested?.notice !== undefined && requested.expectedRevision !== reservationEditRevision(reservation)) throw new Error("예약 정보가 변경되었습니다. 상세 화면에서 다시 확인해 주세요.");
+      const updated = changeBooking(reservation, action, isOwner, findStore(reservation.storeId), reservations, requested);
+      if (reservation.payment?.total && (action === "cancel" || action === "no-show")) {
+        updated.refund = refundFor(reservation, action, isOwner);
+      }
+      const notice = isOwner && action === "cancel" && requested?.notice !== undefined ? createCustomerNotice({ reservation, updated, store: findStore(reservation.storeId), notice: requested.notice, users, type: "CANCELED" }) : null;
+      if (isOwner) state.ownerNotificationRevisions = { ...state.ownerNotificationRevisions, [reservation.id]: globalThis.crypto.randomUUID() };
+      else if (action === "cancel") updated.notificationEvents = [...(reservation.notificationEvents ?? []), bookingNotification(updated, "CANCELED", new Date().toISOString(), "canceled")];
       state.reservations = reservations.map((item) => item.id === reservation.id ? updated : item);
+      if (notice) state.customerNotices = [...(state.customerNotices ?? []), notice];
       saveState(state);
-      return updated;
+      return notice ? { ...updated, customerNotices: reservationNotices(updated.id) } : updated;
     }
   }
   throw new Error("데모에서 지원하지 않는 요청입니다.");

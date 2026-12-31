@@ -1,0 +1,53 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { bookingNotification, collectNotifications, emptyNotificationState, readNotification } from "../src/ownerNotifications.js";
+import { apiRequest, authHeaders } from "../src/api.js";
+import { reservationEditRevision } from "../src/reservationEdit.js";
+
+test("알림은 초기 예시 제외, 고객 접수와 취소, 변경, 방문 임박과 지연을 중복 없이 기록한다", () => {
+  const now = Date.parse("2099-01-01T12:00:00+09:00");
+  const base = { id: 1, storeId: 1, customerId: 1, customerName: "예약 손님", partySize: 2, status: "CONFIRMED", reservationTime: "2099-01-01T13:00:00+09:00" };
+  const example = { ...base, id: 2, ownerExample: true, reservationTime: "2099-01-01T12:15:00+09:00" };
+  const manual = { ...base, id: 3, customerId: null, source: "PHONE" };
+  let state = collectNotifications(emptyNotificationState, [base, example], now);
+  assert.equal(state.notifications.length, 0);
+  const created = { ...base, id: 4, createdAt: new Date(now).toISOString() };
+  created.notificationEvents = [bookingNotification(created, "NEW", created.createdAt, "new")];
+  state = collectNotifications(state, [base, example, manual, created], now);
+  assert.deepEqual(state.notifications.map(item => item.type), ["NEW"]);
+  state = readNotification(state, state.notifications[0].id);
+  const canceled = { ...created, status: "CANCELED" };
+  canceled.notificationEvents = [...created.notificationEvents, bookingNotification(canceled, "CANCELED", new Date(now + 1000).toISOString(), "canceled")];
+  state = collectNotifications(state, [base, manual, canceled], now + 1000);
+  assert.deepEqual(state.notifications.map(item => [item.type, item.read]), [["CANCELED", false], ["NEW", true]]);
+  const changed = { ...base, partySize: 3 };
+  state = collectNotifications(state, [changed, manual, canceled], now + 2000);
+  assert.equal(state.notifications[0].type, "CHANGED");
+  const ownerChanged = { ...changed, partySize: 4, ownerChangedAt: "revision" };
+  state = collectNotifications(state, [ownerChanged, manual, canceled], now + 3000);
+  assert.equal(state.notifications.filter(item => item.type === "CHANGED").length, 1);
+  state = collectNotifications(state, [ownerChanged, canceled], now + 40 * 60000);
+  assert.equal(state.notifications.filter(item => item.type === "SOON").length, 1);
+  state = collectNotifications(state, [ownerChanged, canceled], now + 70 * 60000);
+  state = collectNotifications(state, [ownerChanged, canceled], now + 80 * 60000);
+  assert.equal(state.notifications.filter(item => item.type === "LATE").length, 1);
+  assert.ok(readNotification(state).notifications.every(item => item.read));
+});
+
+test("데모 고객 접수와 취소는 이벤트를 유지하고 점주 변경은 읽은 이력으로만 저장한다", async () => {
+  const login = async email => authHeaders(await apiRequest("/api/auth/login", { method: "POST", body: JSON.stringify({ email }) }));
+  const owner = await login("owner@example.com");
+  const customer = await login("customer@example.com");
+  const options = await apiRequest("/api/stores/1/available-times?date=2099-07-15&partySize=2");
+  const reservation = await apiRequest("/api/reservations", { method: "POST", headers: customer, body: JSON.stringify({ storeId: 1, partySize: 2, reservationTime: `2099-07-15T${options[0]}:00` }) });
+  const ownerRows = () => apiRequest("/api/stores/1/reservations?includeNotificationRevision=1", { headers: owner });
+  const edits = await apiRequest(`/api/reservations/${reservation.id}/edit-options?${new URLSearchParams({ reservationTime: "2099-07-16T12:00:00", partySize: 2, expectedRevision: reservationEditRevision(reservation) })}`, { headers: owner });
+  await apiRequest(`/api/reservations/${reservation.id}/edit`, { method: "PUT", headers: owner, body: JSON.stringify({ reservationTime: "2099-07-16T12:00:00", partySize: 2, expectedRevision: reservationEditRevision(reservation), ...edits.tables[0] }) });
+  let row = (await ownerRows()).find(item => item.id === reservation.id);
+  assert.ok(row.ownerChangedAt);
+  assert.deepEqual(row.notificationEvents.map(item => [item.type, item.read]), [["NEW", false], ["CHANGED", true]]);
+  await apiRequest(`/api/reservations/${reservation.id}/cancel`, { method: "PUT", headers: customer });
+  row = (await ownerRows()).find(item => item.id === reservation.id);
+  assert.ok(row.notificationEvents.some(item => item.type === "CANCELED" && !item.read));
+  await assert.rejects(apiRequest("/api/stores/1/reservations?includeNotificationRevision=1", { headers: customer }), /사용할 수 없는 계정/);
+});

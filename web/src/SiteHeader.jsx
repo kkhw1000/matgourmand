@@ -1,3 +1,5 @@
+import OwnerNotificationCenter from "./OwnerNotificationCenter";
+
 const ownerSections = [
   { id: "reservations", label: "예약 관리", href: "#/owner" },
   { id: "dashboard", label: "운영 대시보드", href: "#/owner/dashboard" },
@@ -6,7 +8,7 @@ const ownerSections = [
   { id: "onboarding", label: "입점 관리", href: "#/owner/onboarding" },
 ];
 
-export default function SiteHeader({ navigate, session, onLogout, ownerSection, ownerOnboardingOnly }) {
+export default function SiteHeader({ navigate, session, onLogout, ownerSection, ownerOnboardingOnly, notifications, onOpenNotification }) {
   const isOwner = session?.user?.role === "OWNER";
   const isAdmin = session?.user?.role === "ADMIN";
   const sections = ownerOnboardingOnly ? ownerSections.filter(section => section.id === "onboarding") : ownerSections;
@@ -43,6 +45,7 @@ export default function SiteHeader({ navigate, session, onLogout, ownerSection, 
             {session.user?.name}님
           </span>
           {session.user?.role === "CUSTOMER" && <button type="button" onClick={() => navigate("/reservations")} className="rounded-full px-2 py-2 text-xs font-semibold text-stone-700 hover:bg-stone-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#bf4f4f] sm:px-4 sm:text-sm">내 예약</button>}
+          {notifications && <OwnerNotificationCenter data={notifications} onOpen={onOpenNotification}/>}
           <button
             type="button"
             onClick={onLogout}

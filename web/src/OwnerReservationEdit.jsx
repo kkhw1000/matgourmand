@@ -5,6 +5,8 @@ import OwnerTimePicker from "./OwnerTimePicker";
 import { defaultDuration, formatSeoulDate } from "./ownerBookingRules.js";
 import { canEditReservation, reservationEditParts, reservationEditRevision, reservationEditTime } from "./reservationEdit.js";
 import { tableKey, tableOptionLabel } from "./tableNames.js";
+import { CustomerNoticeForm } from "./CustomerNoticeContent";
+import { bookingNoticeDetails, noticeDetailsChanged, noticeHasAccount, noticeReason } from "./customerNotice.js";
 
 const unassigned = "unassigned";
 const secondaryButton = "rounded-full border border-stone-300 bg-white px-4 py-2.5 text-sm font-semibold text-stone-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a94444] disabled:opacity-60";
@@ -17,6 +19,7 @@ export default function OwnerReservationEdit({ reservation, store, session, now,
   const [selection, setSelection] = useState(tableKey(reservation) || unassigned);
   const [result, setResult] = useState(null);
   const [retry, setRetry] = useState(0);
+  const [notice, setNotice] = useState({ reason: "", detail: "" });
   const reservationTime = `${parts.date}T${parts.time}:00`;
   const changedExternally = reservationEditRevision(reservation) !== expectedRevision || !canEditReservation(reservation, now);
   const query = new URLSearchParams({ reservationTime, partySize: String(partySize), expectedRevision }).toString();
@@ -28,6 +31,9 @@ export default function OwnerReservationEdit({ reservation, store, session, now,
   const maximum = store?.capacityPerSlot ?? reservation.partySize;
   const duration = reservation.durationMinutes ?? store?.durationMinutes ?? defaultDuration;
   const finish = reservationEditParts(new Date(reservationEditTime(reservationTime) + duration * 60000).toISOString());
+  const before = bookingNoticeDetails(reservation, store);
+  const after = bookingNoticeDetails({ ...reservation, reservationTime, partySize, tableSeats: target?.tableSeats ?? null, tableNumber: target?.tableNumber ?? null }, store);
+  const changed = noticeDetailsChanged(before, after);
 
   useEffect(() => {
     if (changedExternally) return;
@@ -52,8 +58,8 @@ export default function OwnerReservationEdit({ reservation, store, session, now,
 
   async function save(event) {
     event.preventDefault();
-    if (busy || changedExternally || (!target && !keepUnassigned)) return;
-    const ok = await onSave({ reservationTime, partySize, expectedRevision, tableSeats: target?.tableSeats ?? null, tableNumber: target?.tableNumber ?? null });
+    if (busy || changedExternally || (!target && !keepUnassigned) || !changed || !noticeReason(notice)) return;
+    const ok = await onSave({ reservationTime, partySize, expectedRevision, tableSeats: target?.tableSeats ?? null, tableNumber: target?.tableNumber ?? null, notice });
     if (!ok) { setResult(null); setRetry(value => value + 1); }
   }
 
@@ -84,9 +90,10 @@ export default function OwnerReservationEdit({ reservation, store, session, now,
       </div>
       {changedExternally ? <p role="alert" className="rounded-xl bg-amber-50 p-3 text-sm text-amber-950">예약 정보가 변경되었거나 방문 시간이 지났습니다. 상세 화면에서 다시 확인해 주세요.</p> : lookup?.error || (lookup && !tables.length) ? <p role="status" className="rounded-xl bg-amber-50 p-3 text-sm text-amber-950">{lookup.error || "선택한 시간과 인원으로 배정 가능한 테이블이 없습니다. 다른 시간이나 인원을 선택해 주세요."}</p> : null}
       {error && <p role="alert" className="text-sm text-red-800">{error}</p>}
+      {(target || keepUnassigned) && <CustomerNoticeForm reservation={reservation} type="CHANGED" before={before} after={after} value={notice} onChange={setNotice}/>}
       <div className="border-t border-stone-100 pt-4">
         <p className="text-xs text-stone-600">변경 후에도 예약번호, 요청 사항, 고객 정보는 유지됩니다.</p>
-        <div className="mt-4 flex flex-wrap justify-end gap-2"><button type="submit" className={primaryButton} disabled={changedExternally || (!target && !keepUnassigned)}>{busy ? "저장 중…" : "변경 저장"}</button><button type="button" className={secondaryButton} onClick={onCancel}>취소</button></div>
+        <div className="mt-4 flex flex-wrap justify-end gap-2"><button type="submit" className={primaryButton} disabled={changedExternally || (!target && !keepUnassigned) || !changed || !noticeReason(notice)}>{busy ? "저장 중…" : noticeHasAccount(reservation) ? "변경 확정 및 안내" : "변경 확정 및 사유 기록"}</button><button type="button" className={secondaryButton} onClick={onCancel}>취소</button></div>
       </div>
     </fieldset>
   </form>;
