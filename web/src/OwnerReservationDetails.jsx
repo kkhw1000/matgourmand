@@ -1,4 +1,5 @@
 import ReservationMenuSummary from "./ReservationMenuSummary";
+import { CustomerNoticeHistory } from "./CustomerNoticeContent";
 
 import { bookingEnd } from "./ownerBookingRules.js";
 import { tableName } from "./tableNames.js";
@@ -61,6 +62,7 @@ export default function OwnerReservationDetails({ reservation, store }) {
         <p className="font-semibold text-stone-600">요청 사항</p>
         <p className="mt-1 whitespace-pre-wrap break-words text-stone-700">{reservation.requestNote || "요청 사항이 없습니다."}</p>
       </div>}
+      <CustomerNoticeHistory notices={reservation.customerNotices} owner/>
     </>
   );
 }

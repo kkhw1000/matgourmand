@@ -16,7 +16,7 @@ export default function ReservationMenuSummary({ menuItems }) {
         ))}
       </ul>
       <div className="mt-3 flex flex-wrap justify-between gap-2 border-t border-[#eee1d5] pt-3 font-semibold">
-        <span>메뉴 합계 <span className="text-xs font-normal text-stone-600">(예약금 별도)</span></span>
+        <span>메뉴 합계</span>
         <span className="ml-auto tabular-nums">{won.format(total)}원</span>
       </div>
     </div>

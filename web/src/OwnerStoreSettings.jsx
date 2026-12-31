@@ -1,3 +1,5 @@
+import { PolicySettings } from "./RefundPolicy.jsx";
+import { defaultPolicy, validatePolicy } from "./refundPolicy.js";
 import OwnerTimePicker from "./OwnerTimePicker";
 import { initialHours } from "./storeHours.js";
 import MenuThumbnail from "./MenuThumbnail";
@@ -26,6 +28,7 @@ function Icon({name}) {
 
 function normalize(store) {
   return {...store, thumbnail:store.thumbnail?.startsWith("bg-") ? "" : store.thumbnail || "",
+    refundPolicy:store.refundPolicy ?? defaultPolicy,
     reservationMode:reservationMode(store).value,
     autoAssignSeats:store.autoAssignSeats !== false,
     description:store.description || "", address:store.address || "", addressDetail:store.addressDetail || "",
@@ -283,6 +286,7 @@ export default function OwnerStoreSettings({store,onSave,session}) {
   const hours = hoursEdit ?? draft.hours;
   const dirty = [
     ["thumbnail","address","addressDetail","description","reservationMode","autoAssignSeats"].some(key => draft[key] !== saved[key]) ||
+      JSON.stringify(draft.refundPolicy) !== JSON.stringify(saved.refundPolicy) ||
       JSON.stringify(hours) !== JSON.stringify(saved.hours),
     draft.menu.length !== saved.menu.length || draft.menu.some((item,index) =>
       ["id","name","price","description","category","image","soldOut","visible"].some(key => item[key] !== saved.menu[index][key]))
@@ -325,6 +329,7 @@ export default function OwnerStoreSettings({store,onSave,session}) {
     setToast(null);
     if (tab === 0) {
       if (!draft.address.trim()) return setError(0,"매장 주소를 입력해 주세요.");
+      try { validatePolicy(draft.refundPolicy); } catch (error) { return setError(0,error.message); }
       if (!validHours()) return;
     } else if (draft.menu.some(item => !isValidMenuPrice(item.price))) {
       return setError(1,"메뉴 가격은 100원 이상, 10원 단위로 입력해 주세요.");
@@ -379,11 +384,17 @@ export default function OwnerStoreSettings({store,onSave,session}) {
             {reservationModes.map(({value,label,description}) => (
               <label key={value}>
                 <input type="radio" name="reservationMode" value={value} checked={draft.reservationMode === value}
-                  onChange={() => change({reservationMode:value})} />
+                  onChange={() => {
+                    const policy = draft.refundPolicy;
+                    const amount = Number.isInteger(policy.amount) && policy.amount > 0 && policy.amount <= 10000000
+                      ? policy.amount : saved.refundPolicy.amount;
+                    change({reservationMode:value, refundPolicy:{...policy, amount}});
+                  }} />
                 <span>{label}<small>{description}</small></span>
               </label>
             ))}
           </div>
+          <PolicySettings draft={draft} change={change}/>
           {draft.reservationMode === "MENU_REQUIRED" && !publicMenu(saved.menu).some(item => !item.soldOut) &&
             <p role="status">현재 주문 가능한 메뉴가 없어 예약할 수 없습니다. 메뉴 관리에서 판매할 메뉴를 저장해 주세요.</p>}
         </section>

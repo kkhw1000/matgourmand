@@ -61,7 +61,7 @@ test("예약 정보 변경의 테이블 조회, 권한, 차단, 충돌, 동시 �
   await apiRequest(`${path}/cancel`, { method: "PUT", headers: owner });
   await assert.rejects(options({ expectedRevision: reservationEditRevision(updated) }), /방문 예정/);
   const { apiRequest: reloaded } = await import("../src/api.js?reservation-edit-reload");
-  assert.deepEqual(await reloaded(path, { headers: owner }), { ...updated, status: "CANCELED" });
+  assert.deepEqual(await reloaded(path, { headers: owner }), { ...updated, status: "CANCELED", refund: { rate: 100, amount: 20000 } });
 
   await apiRequest(`${storePath}/profile`, { method: "PUT", headers: owner, body: JSON.stringify({ ...profile, autoAssignSeats: false }) });
   const waiting = await book("11:00", 2, "2099-04-10");

@@ -14,7 +14,6 @@ import OwnerReservationDialog from "./OwnerReservationDialog";
 import OwnerTableStatusDialog from "./OwnerTableStatusDialog";
 import { tableKey } from "./tableNames.js";
 import useOwnerReservationActions from "./useOwnerReservationActions";
-import useOwnerReservations from "./useOwnerReservations";
 import "./OwnerReservationMotion.css";
 
 const arrivals = {
@@ -107,12 +106,12 @@ function getPageNumbers(page, pageCount) {
   return pages;
 }
 
-export default function OwnerHomePage({ stores, session, loading, error, retry, header, dashboard }) {
+export default function OwnerHomePage({ stores, session, loading, error, retry, header, dashboard, reservationData, notificationTarget, onNotificationOpened }) {
   const [walkIn, setWalkIn] = useState(false);
   const [tableStoreId, setTableStoreId] = useState(null);
   const [selectedTab, setSelectedTab] = useState(0);
   const [requestedPage, setRequestedPage] = useState(1);
-  const { reservations, setReservations, refreshing, reservationsError, lastSuccessfulAt, refreshReservations, beginMutation } = useOwnerReservations(stores, session, loading, error);
+  const { reservations, setReservations, refreshing, reservationsError, lastSuccessfulAt, refreshReservations, beginMutation } = reservationData;
   const [confirmedRequestKeys, setConfirmedRequestKeys] = useState(() => new Set());
   const prefersReducedMotion = useReducedMotion();
   const { busyId, actionError, actionMessage, clearActionFeedback, dialog, openDialog, closeDialog, updateReservation } = useOwnerReservationActions(session, reservations, setReservations, beginMutation);
@@ -248,6 +247,13 @@ export default function OwnerHomePage({ stores, session, loading, error, retry, 
     confirmRequest(reservation);
     openDialog(reservation);
   }
+  useEffect(() => {
+    if (notificationTarget == null || dashboard) return;
+    const row = reservations.find(item => item.id === notificationTarget);
+    if (!row) return;
+    openReservationDetails(row);
+    onNotificationOpened();
+  }, [notificationTarget, dashboard, reservations]);
   const source = unconfirmedOnly ? [...unconfirmed] : waitingOnly ? reservations.filter(needsTable) : arrivalGroup ? reservations.filter(row => timing.get(row.id)?.group === arrivalGroup) : reservations;
   const { visible: visibleReservations, counts } = filterReservations(source, filters, selectedStatus, now, unconfirmedOnly);
   const warnings = new Map(reservations.filter(row => ["SEATED", "CONFIRMED"].includes(row.status))

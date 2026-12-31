@@ -7,6 +7,9 @@ import SiteHeader from "./SiteHeader";
 import { apiRequest, authHeaders } from "./api";
 import { getReservationDraft } from "./reservationDraft";
 import { mapStore } from "./storeData";
+import useOwnerReservations from "./useOwnerReservations";
+import useOwnerNotifications from "./useOwnerNotifications";
+import useCustomerNotifications from "./useCustomerNotifications";
 
 const AuthPage = lazy(() => import("./AuthPage"));
 const StoreDetailPage = lazy(() => import("./StoreDetailPage"));
@@ -120,6 +123,10 @@ export default function App() {
     const store = ownerId === null ? undefined : storeRecords.find((item) => String(item.ownerId) === String(ownerId));
     return store ? [store] : [];
   }, [storeRecords, ownerId]);
+  const ownerReservations = useOwnerReservations(ownedStores, session, storesLoading, storesError);
+  const notifications = useOwnerNotifications(ownedStores.length ? ownerId : null, ownerReservations.notificationReservations, ownerReservations.lastSuccessfulAt);
+  const customerNotifications = useCustomerNotifications(session);
+  const [notificationTarget, setNotificationTarget] = useState(null);
 
   useEffect(() => {
     const handleHashChange = () => setRoute(getRoute());
@@ -175,6 +182,7 @@ export default function App() {
   };
 
   const handleLogout = () => {
+    setNotificationTarget(null);
     window.sessionStorage.removeItem("matgourmand-session");
     setSession(null);
     if (ownerHome || adminHome) navigate("/");
@@ -245,7 +253,7 @@ export default function App() {
 
   const header = (
     <>
-      <SiteHeader navigate={navigate} session={session} onLogout={handleLogout} ownerOnboardingOnly={ownerNeedsOnboarding} ownerSection={ownerHome && isOwner ? (ownerOnboarding || ownerNeedsOnboarding ? "onboarding" : ownerTables ? "tables" : ownerSettings ? "settings" : ownerDashboard ? "dashboard" : "reservations") : undefined} />
+      <SiteHeader navigate={navigate} session={session} onLogout={handleLogout} ownerOnboardingOnly={ownerNeedsOnboarding} ownerSection={ownerHome && isOwner ? (ownerOnboarding || ownerNeedsOnboarding ? "onboarding" : ownerTables ? "tables" : ownerSettings ? "settings" : ownerDashboard ? "dashboard" : "reservations") : undefined} notifications={isOwner && ownedStores.length > 0 ? notifications : session?.user?.role === "CUSTOMER" ? customerNotifications : null} onOpenNotification={async item => { if (isOwner) { notifications.markRead(item.id); setNotificationTarget(item.reservationId); navigate("/owner"); } else { if (!await customerNotifications.markRead(item.id)) return false; navigate(`/reservations/${item.reservationId}`); } }} />
       {pendingReservationPath && (
         <dialog ref={loginDialogRef} onClose={() => setPendingReservationPath(null)} aria-labelledby="reservation-login-title" className="m-auto w-[calc(100%-2rem)] max-w-sm rounded-3xl bg-white p-6 text-stone-900 shadow-xl backdrop:bg-stone-950/50">
           <h2 id="reservation-login-title" className="text-xl font-semibold">예약하려면 로그인이 필요해요</h2>
@@ -325,7 +333,7 @@ export default function App() {
     const store = ownedStores[0];
     async function saveSettings(draft, section) {
       const { thumbnail, description, address, addressDetail, hours, menu, reservationMode, autoAssignSeats } = draft;
-      const changes = section === "tables" ? draft : section === "menu" ? { menu } : { thumbnail, description, address, addressDetail, hours, reservationMode, autoAssignSeats };
+      const changes = section === "tables" ? draft : section === "menu" ? { menu } : { thumbnail, description, address, addressDetail, hours, reservationMode, autoAssignSeats, refundPolicy: draft.refundPolicy };
       const saved = await apiRequest(`/api/stores/${store.id}/${section}`, {
         method: "PUT", headers: authHeaders(session), body: JSON.stringify(changes)
       });
@@ -357,6 +365,9 @@ export default function App() {
       retry={() => setStoresReloadKey((key) => key + 1)}
       header={header}
       dashboard={ownerDashboard}
+      reservationData={ownerReservations}
+      notificationTarget={notificationTarget}
+      onNotificationOpened={() => setNotificationTarget(null)}
     />);
   }
 

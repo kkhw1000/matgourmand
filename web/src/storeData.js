@@ -15,6 +15,7 @@ export function mapStore(store, index = 0) {
     address: [store.address, store.addressDetail].filter(Boolean).join(" "),
     cover: store.thumbnail,
     menu: publicMenu(store.menu ?? []),
+    refundPolicy: store.refundPolicy,
     reservationMode: reservationMode(store).value,
     capacityPerSlot: store.capacityPerSlot,
     tableTypes: store.tableTypes,

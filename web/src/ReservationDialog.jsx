@@ -152,6 +152,7 @@ export default function ReservationDialog({ selectedStore, page = false, open = 
         time: selectedTime,
         partySize: selectedPartySize,
         durationMinutes,
+        refundPolicy: settings.refundPolicy,
         autoAssignSeats: settings.autoAssignSeats !== false,
         reservationMode,
         menuItems,
@@ -274,7 +275,7 @@ export default function ReservationDialog({ selectedStore, page = false, open = 
               })}
             </div>
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#fbf6f0] p-3 text-sm">
-              <span>메뉴 합계 <span className="text-stone-600">(예약금 별도)</span></span>
+              <span>메뉴 합계 (선결제)</span>
               <strong aria-live="polite" aria-atomic="true">{menuTotal.toLocaleString("ko-KR")}원</strong>
             </div>
           </fieldset>}
